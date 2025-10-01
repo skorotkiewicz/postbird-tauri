@@ -39,6 +39,108 @@ struct ConnectionTestResult {
     error: Option<String>,
 }
 
+#[derive(Debug, Serialize, Deserialize)]
+struct UpdateValueRequest {
+    connection_string: String,
+    table_name: String,
+    ctid: String,
+    field_name: String,
+    value: Option<String>,
+    is_null: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct InsertRowRequest {
+    connection_string: String,
+    table_name: String,
+    values: std::collections::HashMap<String, Option<String>>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct DeleteRowRequest {
+    connection_string: String,
+    table_name: String,
+    ctid: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct CrudResult {
+    success: bool,
+    error: Option<String>,
+    row_count: Option<i64>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct TableStructure {
+    columns: Vec<ColumnInfo>,
+    indexes: Vec<IndexInfo>,
+    constraints: Vec<ConstraintInfo>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct ColumnInfo {
+    column_name: String,
+    data_type: String,
+    character_maximum_length: Option<i32>,
+    column_default: Option<String>,
+    is_primary_key: bool,
+    is_nullable: bool,
+    ordinal_position: i32,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct IndexInfo {
+    index_name: String,
+    is_primary: bool,
+    is_unique: bool,
+    columns: Vec<String>,
+    index_type: String,
+    is_valid: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct ConstraintInfo {
+    constraint_name: String,
+    constraint_type: String,
+    source: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct TableInfo {
+    table_name: String,
+    table_type: String,
+    row_count: Option<i64>,
+    size_bytes: Option<i64>,
+    description: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct UserInfo {
+    username: String,
+    is_superuser: bool,
+    can_create_db: bool,
+    can_create_role: bool,
+    can_login: bool,
+    valid_until: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct ExtensionInfo {
+    name: String,
+    version: String,
+    description: Option<String>,
+    installed: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct ProcedureInfo {
+    name: String,
+    return_type: String,
+    arguments: String,
+    language: String,
+    source: Option<String>,
+}
+
 // Test database connection
 #[tauri::command]
 async fn test_connection(connection_string: String, _options: ConnectionOptions) -> ConnectionTestResult {
@@ -114,6 +216,10 @@ async fn execute_query(connection_string: String, query: String) -> QueryResult 
                         for col in row.columns() {
                             let value: Option<String> = row.try_get(col.name()).ok();
                             row_map.insert(col.name().to_string(), value.unwrap_or_else(|| "NULL".to_string()));
+                        }
+                        // Add ctid for row operations
+                        if let Ok(ctid) = row.try_get::<String, _>("ctid") {
+                            row_map.insert("ctid".to_string(), ctid);
                         }
                         result_rows.push(row_map);
                     }
@@ -194,6 +300,345 @@ async fn get_tables(connection_string: String, schema: Option<String>) -> Result
     }
 }
 
+// Update a single field value
+#[tauri::command]
+async fn update_value(request: UpdateValueRequest) -> CrudResult {
+    match PgPool::connect(&request.connection_string).await {
+        Ok(pool) => {
+            let sql = if request.is_null {
+                format!(
+                    "UPDATE \"{}\" SET \"{}\" = NULL WHERE ctid = '{}'",
+                    request.table_name, request.field_name, request.ctid
+                )
+            } else {
+                let value = request.value.unwrap_or_else(|| "NULL".to_string());
+                format!(
+                    "UPDATE \"{}\" SET \"{}\" = '{}' WHERE ctid = '{}'",
+                    request.table_name, request.field_name, value.replace("'", "''"), request.ctid
+                )
+            };
+
+            match sqlx::query(&sql).execute(&pool).await {
+                Ok(result) => CrudResult {
+                    success: true,
+                    error: None,
+                    row_count: Some(result.rows_affected() as i64),
+                },
+                Err(e) => CrudResult {
+                    success: false,
+                    error: Some(e.to_string()),
+                    row_count: None,
+                },
+            }
+        }
+        Err(e) => CrudResult {
+            success: false,
+            error: Some(e.to_string()),
+            row_count: None,
+        },
+    }
+}
+
+// Insert a new row
+#[tauri::command]
+async fn insert_row(request: InsertRowRequest) -> CrudResult {
+    match PgPool::connect(&request.connection_string).await {
+        Ok(pool) => {
+            let columns: Vec<String> = request.values.keys().map(|k| format!("\"{}\"", k)).collect();
+            let values: Vec<String> = request.values.values().map(|v| {
+                match v {
+                    Some(val) => format!("'{}'", val.replace("'", "''")),
+                    None => "NULL".to_string(),
+                }
+            }).collect();
+
+            let sql = format!(
+                "INSERT INTO \"{}\" ({}) VALUES ({})",
+                request.table_name,
+                columns.join(", "),
+                values.join(", ")
+            );
+
+            match sqlx::query(&sql).execute(&pool).await {
+                Ok(result) => CrudResult {
+                    success: true,
+                    error: None,
+                    row_count: Some(result.rows_affected() as i64),
+                },
+                Err(e) => CrudResult {
+                    success: false,
+                    error: Some(e.to_string()),
+                    row_count: None,
+                },
+            }
+        }
+        Err(e) => CrudResult {
+            success: false,
+            error: Some(e.to_string()),
+            row_count: None,
+        },
+    }
+}
+
+// Delete a row
+#[tauri::command]
+async fn delete_row(request: DeleteRowRequest) -> CrudResult {
+    match PgPool::connect(&request.connection_string).await {
+        Ok(pool) => {
+            let sql = format!(
+                "DELETE FROM \"{}\" WHERE ctid = '{}'",
+                request.table_name, request.ctid
+            );
+
+            match sqlx::query(&sql).execute(&pool).await {
+                Ok(result) => CrudResult {
+                    success: true,
+                    error: None,
+                    row_count: Some(result.rows_affected() as i64),
+                },
+                Err(e) => CrudResult {
+                    success: false,
+                    error: Some(e.to_string()),
+                    row_count: None,
+                },
+            }
+        }
+        Err(e) => CrudResult {
+            success: false,
+            error: Some(e.to_string()),
+            row_count: None,
+        },
+    }
+}
+
+// Get table structure (columns, indexes, constraints)
+#[tauri::command]
+async fn get_table_structure(connection_string: String, table_name: String) -> Result<TableStructure, String> {
+    match PgPool::connect(&connection_string).await {
+        Ok(pool) => {
+            // Get columns
+            let columns_query = format!(
+                "SELECT 
+                    column_name, data_type, character_maximum_length, column_default,
+                    CASE WHEN pk.column_name IS NOT NULL THEN true ELSE false END as is_primary_key,
+                    is_nullable, ordinal_position
+                FROM information_schema.columns c
+                LEFT JOIN (
+                    SELECT ku.column_name
+                    FROM information_schema.table_constraints tc
+                    JOIN information_schema.key_column_usage ku ON tc.constraint_name = ku.constraint_name
+                    WHERE tc.table_name = '{}' AND tc.constraint_type = 'PRIMARY KEY'
+                ) pk ON c.column_name = pk.column_name
+                WHERE c.table_name = '{}'
+                ORDER BY ordinal_position",
+                table_name, table_name
+            );
+
+            let columns = match sqlx::query(&columns_query).fetch_all(&pool).await {
+                Ok(rows) => {
+                    rows.iter().map(|row| ColumnInfo {
+                        column_name: row.get("column_name"),
+                        data_type: row.get("data_type"),
+                        character_maximum_length: row.get("character_maximum_length"),
+                        column_default: row.get("column_default"),
+                        is_primary_key: row.get("is_primary_key"),
+                        is_nullable: row.get::<String, _>("is_nullable") == "YES",
+                        ordinal_position: row.get("ordinal_position"),
+                    }).collect()
+                }
+                Err(e) => return Err(e.to_string()),
+            };
+
+            // Get indexes
+            let indexes_query = format!(
+                "SELECT 
+                    i.relname as index_name,
+                    i.indisprimary as is_primary,
+                    i.indisunique as is_unique,
+                    i.indisvalid as is_valid,
+                    pg_get_indexdef(i.indexrelid) as index_def
+                FROM pg_index i
+                JOIN pg_class c ON c.oid = i.indrelid
+                WHERE c.relname = '{}'",
+                table_name
+            );
+
+            let indexes = match sqlx::query(&indexes_query).fetch_all(&pool).await {
+                Ok(rows) => {
+                    rows.iter().map(|row| IndexInfo {
+                        index_name: row.get("index_name"),
+                        is_primary: row.get("is_primary"),
+                        is_unique: row.get("is_unique"),
+                        is_valid: row.get("is_valid"),
+                        columns: vec![], // TODO: Extract columns from index_def
+                        index_type: "btree".to_string(), // TODO: Extract from index_def
+                    }).collect()
+                }
+                Err(e) => return Err(e.to_string()),
+            };
+
+            // Get constraints
+            let constraints_query = format!(
+                "SELECT 
+                    tc.constraint_name,
+                    tc.constraint_type,
+                    pg_get_constraintdef(cc.oid) as source
+                FROM information_schema.table_constraints tc
+                JOIN pg_constraint cc ON tc.constraint_name = cc.conname
+                WHERE tc.table_name = '{}'",
+                table_name
+            );
+
+            let constraints = match sqlx::query(&constraints_query).fetch_all(&pool).await {
+                Ok(rows) => {
+                    rows.iter().map(|row| ConstraintInfo {
+                        constraint_name: row.get("constraint_name"),
+                        constraint_type: row.get("constraint_type"),
+                        source: row.get("source"),
+                    }).collect()
+                }
+                Err(e) => return Err(e.to_string()),
+            };
+
+            Ok(TableStructure {
+                columns,
+                indexes,
+                constraints,
+            })
+        }
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+// Get table info (row count, size, etc.)
+#[tauri::command]
+async fn get_table_info(connection_string: String, table_name: String) -> Result<TableInfo, String> {
+    match PgPool::connect(&connection_string).await {
+        Ok(pool) => {
+            let query = format!(
+                "SELECT 
+                    '{}' as table_name,
+                    'TABLE' as table_type,
+                    n_tup_ins - n_tup_del as row_count,
+                    pg_total_relation_size('{}') as size_bytes
+                FROM pg_stat_user_tables 
+                WHERE relname = '{}'",
+                table_name, table_name, table_name
+            );
+
+            match sqlx::query(&query).fetch_one(&pool).await {
+                Ok(row) => Ok(TableInfo {
+                    table_name: row.get("table_name"),
+                    table_type: row.get("table_type"),
+                    row_count: row.get("row_count"),
+                    size_bytes: row.get("size_bytes"),
+                    description: None,
+                }),
+                Err(e) => Err(e.to_string()),
+            }
+        }
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+// Get users
+#[tauri::command]
+async fn get_users(connection_string: String) -> Result<Vec<UserInfo>, String> {
+    match PgPool::connect(&connection_string).await {
+        Ok(pool) => {
+            let query = "SELECT 
+                usename as username,
+                usesuper as is_superuser,
+                usecreatedb as can_create_db,
+                usecreaterole as can_create_role,
+                uselogin as can_login,
+                valuntil::text as valid_until
+            FROM pg_user
+            ORDER BY usename";
+
+            match sqlx::query(&query).fetch_all(&pool).await {
+                Ok(rows) => {
+                    let users = rows.iter().map(|row| UserInfo {
+                        username: row.get("username"),
+                        is_superuser: row.get("is_superuser"),
+                        can_create_db: row.get("can_create_db"),
+                        can_create_role: row.get("can_create_role"),
+                        can_login: row.get("can_login"),
+                        valid_until: row.get("valid_until"),
+                    }).collect();
+                    Ok(users)
+                }
+                Err(e) => Err(e.to_string()),
+            }
+        }
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+// Get extensions
+#[tauri::command]
+async fn get_extensions(connection_string: String) -> Result<Vec<ExtensionInfo>, String> {
+    match PgPool::connect(&connection_string).await {
+        Ok(pool) => {
+            let query = "SELECT 
+                e.extname as name,
+                e.extversion as version,
+                obj_description(e.oid, 'pg_extension') as description,
+                true as installed
+            FROM pg_extension e
+            ORDER BY e.extname";
+
+            match sqlx::query(&query).fetch_all(&pool).await {
+                Ok(rows) => {
+                    let extensions = rows.iter().map(|row| ExtensionInfo {
+                        name: row.get("name"),
+                        version: row.get("version"),
+                        description: row.get("description"),
+                        installed: row.get("installed"),
+                    }).collect();
+                    Ok(extensions)
+                }
+                Err(e) => Err(e.to_string()),
+            }
+        }
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+// Get procedures/functions
+#[tauri::command]
+async fn get_procedures(connection_string: String) -> Result<Vec<ProcedureInfo>, String> {
+    match PgPool::connect(&connection_string).await {
+        Ok(pool) => {
+            let query = "SELECT 
+                p.proname as name,
+                pg_get_function_result(p.oid) as return_type,
+                pg_get_function_arguments(p.oid) as arguments,
+                l.lanname as language,
+                pg_get_functiondef(p.oid) as source
+            FROM pg_proc p
+            JOIN pg_language l ON p.prolang = l.oid
+            WHERE p.prokind = 'f'
+            ORDER BY p.proname";
+
+            match sqlx::query(&query).fetch_all(&pool).await {
+                Ok(rows) => {
+                    let procedures = rows.iter().map(|row| ProcedureInfo {
+                        name: row.get("name"),
+                        return_type: row.get("return_type"),
+                        arguments: row.get("arguments"),
+                        language: row.get("language"),
+                        source: row.get("source"),
+                    }).collect();
+                    Ok(procedures)
+                }
+                Err(e) => Err(e.to_string()),
+            }
+        }
+        Err(e) => Err(e.to_string()),
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -202,7 +647,15 @@ pub fn run() {
             test_connection,
             execute_query,
             get_databases,
-            get_tables
+            get_tables,
+            update_value,
+            insert_row,
+            delete_row,
+            get_table_structure,
+            get_table_info,
+            get_users,
+            get_extensions,
+            get_procedures,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

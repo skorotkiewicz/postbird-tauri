@@ -6,6 +6,8 @@ const Sidebar = ({ connection, onTableClick }) => {
 	const [tables, setTables] = useState([]);
 	const [loading, setLoading] = useState(false);
 	const [activeDatabase, setActiveDatabase] = useState(connection.database);
+	const [tableFilter, setTableFilter] = useState("");
+	const [showSystemTables, setShowSystemTables] = useState(false);
 
 	useEffect(() => {
 		loadDatabases();
@@ -40,6 +42,15 @@ const Sidebar = ({ connection, onTableClick }) => {
 			setLoading(false);
 		}
 	};
+
+	const filteredTables = tables.filter((table) => {
+		const matchesFilter = table
+			.toLowerCase()
+			.includes(tableFilter.toLowerCase());
+		const isSystemTable =
+			table.startsWith("pg_") || table.startsWith("information_schema");
+		return matchesFilter && (showSystemTables || !isSystemTable);
+	});
 
 	const handleTableClick = (tableName) => {
 		console.log("Table clicked:", tableName);
@@ -139,39 +150,111 @@ const Sidebar = ({ connection, onTableClick }) => {
 							↻
 						</button>
 					</h4>
+
+					{/* Table Filter */}
+					<div style={{ marginBottom: "0.5rem" }}>
+						<input
+							type="text"
+							placeholder="Filter tables..."
+							value={tableFilter}
+							onChange={(e) => setTableFilter(e.target.value)}
+							style={{
+								width: "100%",
+								padding: "0.25rem 0.5rem",
+								border: "1px solid var(--border)",
+								borderRadius: "0.25rem",
+								fontSize: "0.75rem",
+								backgroundColor: "var(--background)",
+								color: "var(--text-primary)",
+							}}
+						/>
+					</div>
+
+					{/* Show System Tables Toggle */}
+					<div style={{ marginBottom: "0.5rem" }}>
+						<label
+							style={{
+								display: "flex",
+								alignItems: "center",
+								gap: "0.25rem",
+								fontSize: "0.75rem",
+								color: "var(--text-secondary)",
+								cursor: "pointer",
+							}}
+						>
+							<input
+								type="checkbox"
+								checked={showSystemTables}
+								onChange={(e) => setShowSystemTables(e.target.checked)}
+								style={{
+									margin: 0,
+								}}
+							/>
+							Show system tables
+						</label>
+					</div>
 					<div style={{ fontSize: "0.875rem" }}>
 						{loading ? (
 							<div style={{ color: "var(--text-muted)" }}>Loading...</div>
 						) : (
-							tables.map((table) => (
-								<button
-									key={table}
-									type="button"
-									style={{
-										padding: "0.25rem 0.5rem",
-										borderRadius: "0.25rem",
-										cursor: "pointer",
-										color: "var(--text-muted)",
-										transition: "all 0.2s ease",
-										border: "none",
-										width: "100%",
-										textAlign: "left",
-										fontSize: "0.875rem",
-										backgroundColor: "transparent",
-									}}
-									onClick={() => handleTableClick(table)}
-									onMouseEnter={(e) => {
-										e.target.style.backgroundColor = "var(--surface)";
-										e.target.style.color = "var(--text-primary)";
-									}}
-									onMouseLeave={(e) => {
-										e.target.style.backgroundColor = "transparent";
-										e.target.style.color = "var(--text-muted)";
-									}}
-								>
-									📋 {table}
-								</button>
-							))
+							<>
+								{filteredTables.length > 0 && (
+									<div
+										style={{
+											fontSize: "0.75rem",
+											color: "var(--text-muted)",
+											marginBottom: "0.5rem",
+										}}
+									>
+										{filteredTables.length} table
+										{filteredTables.length !== 1 ? "s" : ""}
+										{tables.length !== filteredTables.length &&
+											` (${tables.length} total)`}
+									</div>
+								)}
+								{filteredTables.map((table) => (
+									<button
+										key={table}
+										type="button"
+										style={{
+											padding: "0.25rem 0.5rem",
+											borderRadius: "0.25rem",
+											cursor: "pointer",
+											color: "var(--text-muted)",
+											transition: "all 0.2s ease",
+											border: "none",
+											width: "100%",
+											textAlign: "left",
+											fontSize: "0.875rem",
+											backgroundColor: "transparent",
+										}}
+										onClick={() => handleTableClick(table)}
+										onMouseEnter={(e) => {
+											e.target.style.backgroundColor = "var(--surface)";
+											e.target.style.color = "var(--text-primary)";
+										}}
+										onMouseLeave={(e) => {
+											e.target.style.backgroundColor = "transparent";
+											e.target.style.color = "var(--text-muted)";
+										}}
+									>
+										📋 {table}
+									</button>
+								))}
+								{filteredTables.length === 0 && !loading && (
+									<div
+										style={{
+											color: "var(--text-muted)",
+											fontStyle: "italic",
+											padding: "0.5rem",
+										}}
+									>
+										{tableFilter
+											? "No tables match the filter"
+											: "No tables found"}
+									</div>
+								)}
+							</>
 						)}
 					</div>
 				</div>

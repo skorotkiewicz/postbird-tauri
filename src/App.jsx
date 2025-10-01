@@ -3,6 +3,7 @@ import ConnectionForm from "./components/ConnectionForm";
 import ConnectionManager from "./components/ConnectionManager";
 import DatabaseScreen from "./components/DatabaseScreen";
 import TabSystem from "./components/TabSystem";
+import TopMenu from "./components/TopMenu";
 import "./styles/main.scss";
 
 function App() {
@@ -52,6 +53,40 @@ function App() {
 		[tabs.length],
 	);
 
+	// Menu functions
+	const handleNewConnection = () => {
+		const newTab = {
+			id: `connection-${Date.now()}`,
+			name: "New Connection",
+			type: "connection",
+			closable: true,
+		};
+		setTabs((prevTabs) => [...prevTabs, newTab]);
+		setActiveTab(tabs.length);
+	};
+
+	const handleReconnect = () => {
+		const currentTab = tabs[activeTab];
+		if (currentTab && currentTab.type === "database") {
+			// Trigger reconnect by updating the tab
+			setTabs((prevTabs) =>
+				prevTabs.map((tab, index) =>
+					index === activeTab ? { ...tab, reconnect: Date.now() } : tab,
+				),
+			);
+		}
+	};
+
+	const handleImport = () => {
+		console.log("Import SQL file - not implemented yet");
+		// TODO: Implement file import
+	};
+
+	const handleExport = () => {
+		console.log("Export database - not implemented yet");
+		// TODO: Implement database export
+	};
+
 	const renderTabContent = () => {
 		const currentTab = tabs[activeTab];
 
@@ -83,6 +118,12 @@ function App() {
 
 	return (
 		<div id="app">
+			<TopMenu
+				onNewConnection={handleNewConnection}
+				onReconnect={handleReconnect}
+				onImport={handleImport}
+				onExport={handleExport}
+			/>
 			<TabSystem
 				tabs={tabs}
 				activeTab={activeTab}
