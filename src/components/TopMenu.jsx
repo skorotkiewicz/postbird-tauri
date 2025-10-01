@@ -9,6 +9,8 @@ const TopMenu = ({
 	onDropTable,
 	onCreateIndex,
 	onDropIndex,
+	onCreateUser,
+	onDropUser,
 }) => {
 	const [activeMenu, setActiveMenu] = useState(null);
 
@@ -166,6 +168,12 @@ const TopMenu = ({
 					</MenuItem>
 					<MenuItem onClick={() => handleMenuAction(onDropIndex)}>
 						Drop Index
+					</MenuItem>
+					<MenuItem onClick={() => handleMenuAction(onCreateUser)}>
+						Create User
+					</MenuItem>
+					<MenuItem onClick={() => handleMenuAction(onDropUser)}>
+						Drop User
 					</MenuItem>
 					<MenuItem
 						onClick={() => handleMenuAction(() => console.log("Refresh"))}

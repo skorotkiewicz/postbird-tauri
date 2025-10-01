@@ -3,9 +3,11 @@ import ConnectionForm from "./components/ConnectionForm";
 import ConnectionManager from "./components/ConnectionManager";
 import CreateIndexDialog from "./components/CreateIndexDialog";
 import CreateTableDialog from "./components/CreateTableDialog";
+import CreateUserDialog from "./components/CreateUserDialog";
 import DatabaseScreen from "./components/DatabaseScreen";
 import DropIndexDialog from "./components/DropIndexDialog";
 import DropTableDialog from "./components/DropTableDialog";
+import DropUserDialog from "./components/DropUserDialog";
 import ExportDialog from "./components/ExportDialog";
 import ImportDialog from "./components/ImportDialog";
 import TabSystem from "./components/TabSystem";
@@ -31,6 +33,9 @@ function App() {
 	const [createIndexTableName, setCreateIndexTableName] = useState("");
 	const [showDropIndexDialog, setShowDropIndexDialog] = useState(false);
 	const [dropIndexName, setDropIndexName] = useState("");
+	const [showCreateUserDialog, setShowCreateUserDialog] = useState(false);
+	const [showDropUserDialog, setShowDropUserDialog] = useState(false);
+	const [dropUserName, setDropUserName] = useState("");
 
 	const handleTabChange = useCallback((index) => {
 		setActiveTab(index);
@@ -158,6 +163,28 @@ function App() {
 		}
 	};
 
+	const handleCreateUser = () => {
+		const currentTab = tabs[activeTab];
+		if (currentTab && currentTab.type === "database") {
+			setShowCreateUserDialog(true);
+		} else {
+			alert("Please connect to a database first");
+		}
+	};
+
+	const handleDropUser = () => {
+		const currentTab = tabs[activeTab];
+		if (currentTab && currentTab.type === "database") {
+			const userName = prompt("Enter username to drop:");
+			if (userName?.trim()) {
+				setDropUserName(userName.trim());
+				setShowDropUserDialog(true);
+			}
+		} else {
+			alert("Please connect to a database first");
+		}
+	};
+
 	const handleTableOperationSuccess = () => {
 		// Trigger refresh of the current database tab
 		const currentTab = tabs[activeTab];
@@ -210,6 +237,8 @@ function App() {
 				onDropTable={handleDropTable}
 				onCreateIndex={handleCreateIndex}
 				onDropIndex={handleDropIndex}
+				onCreateUser={handleCreateUser}
+				onDropUser={handleDropUser}
 			/>
 			<TabSystem
 				tabs={tabs}
@@ -266,6 +295,23 @@ function App() {
 					onClose={() => setShowDropIndexDialog(false)}
 					connection={tabs[activeTab]?.connection}
 					indexName={dropIndexName}
+					onSuccess={handleTableOperationSuccess}
+				/>
+			)}
+			{showCreateUserDialog && (
+				<CreateUserDialog
+					isOpen={showCreateUserDialog}
+					onClose={() => setShowCreateUserDialog(false)}
+					connection={tabs[activeTab]?.connection}
+					onSuccess={handleTableOperationSuccess}
+				/>
+			)}
+			{showDropUserDialog && (
+				<DropUserDialog
+					isOpen={showDropUserDialog}
+					onClose={() => setShowDropUserDialog(false)}
+					connection={tabs[activeTab]?.connection}
+					username={dropUserName}
 					onSuccess={handleTableOperationSuccess}
 				/>
 			)}

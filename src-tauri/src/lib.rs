@@ -232,6 +232,43 @@ struct IndexOperationResult {
     message: Option<String>,
 }
 
+#[derive(Debug, Serialize, Deserialize)]
+struct CreateUserRequest {
+    connection_string: String,
+    username: String,
+    password: String,
+    is_superuser: bool,
+    can_create_db: bool,
+    can_create_role: bool,
+    can_login: bool,
+    valid_until: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct DropUserRequest {
+    connection_string: String,
+    username: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct AlterUserRequest {
+    connection_string: String,
+    username: String,
+    new_password: Option<String>,
+    is_superuser: Option<bool>,
+    can_create_db: Option<bool>,
+    can_create_role: Option<bool>,
+    can_login: Option<bool>,
+    valid_until: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct UserOperationResult {
+    success: bool,
+    error: Option<String>,
+    message: Option<String>,
+}
+
 // Test database connection
 #[tauri::command]
 async fn test_connection(connection_string: String, _options: ConnectionOptions) -> ConnectionTestResult {
@@ -1030,6 +1067,173 @@ async fn get_table_columns(connection_string: String, table_name: String) -> Res
     }
 }
 
+// Create user
+#[tauri::command]
+async fn create_user(request: CreateUserRequest) -> UserOperationResult {
+    match PgPool::connect(&request.connection_string).await {
+        Ok(pool) => {
+            let mut create_sql = format!("CREATE ROLE \"{}\"", request.username);
+            
+            if !request.password.is_empty() {
+                create_sql.push_str(&format!(" WITH LOGIN PASSWORD '{}'", request.password));
+            } else if request.can_login {
+                create_sql.push_str(" WITH LOGIN");
+            } else {
+                create_sql.push_str(" WITH NOLOGIN");
+            }
+            
+            if request.is_superuser {
+                create_sql.push_str(" SUPERUSER");
+            }
+            
+            if request.can_create_db {
+                create_sql.push_str(" CREATEDB");
+            }
+            
+            if request.can_create_role {
+                create_sql.push_str(" CREATEROLE");
+            }
+            
+            if let Some(ref valid_until) = request.valid_until {
+                if !valid_until.is_empty() {
+                    create_sql.push_str(&format!(" VALID UNTIL '{}'", valid_until));
+                }
+            }
+            
+            match sqlx::query(&create_sql).execute(&pool).await {
+                Ok(_) => UserOperationResult {
+                    success: true,
+                    error: None,
+                    message: Some(format!("User '{}' created successfully", request.username)),
+                },
+                Err(e) => UserOperationResult {
+                    success: false,
+                    error: Some(format!("Failed to create user: {}", e)),
+                    message: None,
+                },
+            }
+        }
+        Err(e) => UserOperationResult {
+            success: false,
+            error: Some(format!("Failed to connect to database: {}", e)),
+            message: None,
+        },
+    }
+}
+
+// Drop user
+#[tauri::command]
+async fn drop_user(request: DropUserRequest) -> UserOperationResult {
+    match PgPool::connect(&request.connection_string).await {
+        Ok(pool) => {
+            let drop_sql = format!("DROP ROLE \"{}\"", request.username);
+            
+            match sqlx::query(&drop_sql).execute(&pool).await {
+                Ok(_) => UserOperationResult {
+                    success: true,
+                    error: None,
+                    message: Some(format!("User '{}' dropped successfully", request.username)),
+                },
+                Err(e) => UserOperationResult {
+                    success: false,
+                    error: Some(format!("Failed to drop user: {}", e)),
+                    message: None,
+                },
+            }
+        }
+        Err(e) => UserOperationResult {
+            success: false,
+            error: Some(format!("Failed to connect to database: {}", e)),
+            message: None,
+        },
+    }
+}
+
+// Alter user
+#[tauri::command]
+async fn alter_user(request: AlterUserRequest) -> UserOperationResult {
+    match PgPool::connect(&request.connection_string).await {
+        Ok(pool) => {
+            let mut alter_sql = format!("ALTER ROLE \"{}\"", request.username);
+            let mut clauses = Vec::new();
+            
+            if let Some(ref password) = request.new_password {
+                if !password.is_empty() {
+                    clauses.push(format!("PASSWORD '{}'", password));
+                }
+            }
+            
+            if let Some(is_superuser) = request.is_superuser {
+                if is_superuser {
+                    clauses.push("SUPERUSER".to_string());
+                } else {
+                    clauses.push("NOSUPERUSER".to_string());
+                }
+            }
+            
+            if let Some(can_create_db) = request.can_create_db {
+                if can_create_db {
+                    clauses.push("CREATEDB".to_string());
+                } else {
+                    clauses.push("NOCREATEDB".to_string());
+                }
+            }
+            
+            if let Some(can_create_role) = request.can_create_role {
+                if can_create_role {
+                    clauses.push("CREATEROLE".to_string());
+                } else {
+                    clauses.push("NOCREATEROLE".to_string());
+                }
+            }
+            
+            if let Some(can_login) = request.can_login {
+                if can_login {
+                    clauses.push("LOGIN".to_string());
+                } else {
+                    clauses.push("NOLOGIN".to_string());
+                }
+            }
+            
+            if let Some(ref valid_until) = request.valid_until {
+                if valid_until.is_empty() {
+                    clauses.push("VALID UNTIL 'infinity'".to_string());
+                } else {
+                    clauses.push(format!("VALID UNTIL '{}'", valid_until));
+                }
+            }
+            
+            if clauses.is_empty() {
+                return UserOperationResult {
+                    success: false,
+                    error: Some("No changes specified".to_string()),
+                    message: None,
+                };
+            }
+            
+            alter_sql.push_str(&format!(" WITH {}", clauses.join(" ")));
+            
+            match sqlx::query(&alter_sql).execute(&pool).await {
+                Ok(_) => UserOperationResult {
+                    success: true,
+                    error: None,
+                    message: Some(format!("User '{}' updated successfully", request.username)),
+                },
+                Err(e) => UserOperationResult {
+                    success: false,
+                    error: Some(format!("Failed to update user: {}", e)),
+                    message: None,
+                },
+            }
+        }
+        Err(e) => UserOperationResult {
+            success: false,
+            error: Some(format!("Failed to connect to database: {}", e)),
+            message: None,
+        },
+    }
+}
+
 // Export database to SQL
 #[tauri::command]
 async fn export_database(request: ExportRequest) -> FileOperationResult {
@@ -1247,6 +1451,9 @@ pub fn run() {
             create_index,
             drop_index,
             get_table_columns,
+            create_user,
+            drop_user,
+            alter_user,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
