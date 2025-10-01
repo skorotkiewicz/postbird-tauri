@@ -6,6 +6,7 @@ const DataGeneratorDialog = ({ isOpen, onClose, connection }) => {
 	const [rowCount, setRowCount] = useState(10);
 	const [columnData, setColumnData] = useState([]);
 	const [availableTables, setAvailableTables] = useState([]);
+	const [availableColumns, setAvailableColumns] = useState([]);
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState("");
 	const [generatedSQL, setGeneratedSQL] = useState("");

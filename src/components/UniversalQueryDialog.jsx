@@ -188,59 +188,67 @@ const UniversalQueryDialog = ({ isOpen, onClose, connection }) => {
 								backgroundColor: "var(--surface)",
 							}}
 						>
-							<table
-								style={{
-									width: "100%",
-									borderCollapse: "collapse",
-									fontSize: "0.875rem",
-								}}
-							>
-								<thead>
-									<tr
-										style={{
-											backgroundColor: "var(--background)",
-											borderBottom: "1px solid var(--border)",
-										}}
-									>
-										{result.data?.length > 0 &&
-											Object.keys(result.data[0]).map((column) => (
-												<th
-													key={column}
-													style={{
-														padding: "0.5rem",
-														textAlign: "left",
-														fontWeight: "500",
-														color: "var(--text-primary)",
-													}}
-												>
-													{column}
-												</th>
-											))}
-									</tr>
-								</thead>
-								<tbody>
-									{result.data.map((row, index) => (
+							<div style={{ overflowX: "auto", width: "100%" }}>
+								<table
+									style={{
+										width: "100%",
+										borderCollapse: "collapse",
+										fontSize: "0.875rem",
+										minWidth: "max-content",
+									}}
+								>
+									<thead>
 										<tr
-											key={`row-${index}-${JSON.stringify(row).slice(0, 20)}`}
 											style={{
+												backgroundColor: "var(--background)",
 												borderBottom: "1px solid var(--border)",
 											}}
 										>
-											{Object.values(row).map((value, colIndex) => (
-												<td
-													key={`col-${index}-${colIndex}-${String(value).slice(0, 10)}`}
-													style={{
-														padding: "0.5rem",
-														color: "var(--text-primary)",
-													}}
-												>
-													{value}
-												</td>
-											))}
+											{result.data?.length > 0 &&
+												Object.keys(result.data[0]).map((column) => (
+													<th
+														key={column}
+														style={{
+															padding: "0.5rem",
+															textAlign: "left",
+															fontWeight: "500",
+															color: "var(--text-primary)",
+															whiteSpace: "nowrap",
+														}}
+													>
+														{column}
+													</th>
+												))}
 										</tr>
-									))}
-								</tbody>
-							</table>
+									</thead>
+									<tbody>
+										{result.data.map((row, index) => (
+											<tr
+												key={`row-${index}-${JSON.stringify(row).slice(0, 20)}`}
+												style={{
+													borderBottom: "1px solid var(--border)",
+												}}
+											>
+												{Object.values(row).map((value, colIndex) => (
+													<td
+														key={`col-${index}-${colIndex}-${String(value).slice(0, 10)}`}
+														style={{
+															padding: "0.5rem",
+															color: "var(--text-primary)",
+															whiteSpace: "nowrap",
+															maxWidth: "300px",
+															overflow: "hidden",
+															textOverflow: "ellipsis",
+														}}
+													>
+														{value}
+													</td>
+												))}
+											</tr>
+										))}
+									</tbody>
+								</table>
+							</div>
 						</div>
 					</div>
 				)}

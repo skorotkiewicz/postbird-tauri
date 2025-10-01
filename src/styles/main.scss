@@ -40,11 +40,11 @@ body {
   background-color: var(--background);
   color: var(--text-primary);
   line-height: 1.6;
-  overflow: hidden;
+  overflow: auto;
 }
 
 #app {
-  height: 100vh;
+  min-height: 100vh;
   display: flex;
   flex-direction: column;
 }

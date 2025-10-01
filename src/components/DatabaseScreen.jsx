@@ -191,70 +191,83 @@ const DatabaseScreen = ({ connection }) => {
 				>
 					<strong>{data.rowCount || 0} rows returned</strong>
 				</div>
-				<table style={{ width: "100%", borderCollapse: "collapse" }}>
-					<thead>
-						<tr style={{ backgroundColor: "var(--surface)" }}>
-							{columns.map((col) => (
-								<th
-									key={col}
-									style={{
-										padding: "0.5rem",
-										textAlign: "left",
-										borderBottom: "1px solid var(--border)",
-									}}
-								>
-									{col}
-								</th>
-							))}
-						</tr>
-					</thead>
-					<tbody>
-						{rows.map((row, index) => (
-							<tr key={`row-${JSON.stringify(row)}-${index}`}>
-								{columns.map((col) => {
-									if (col === "ctid") return null; // Hide ctid column
-									const fieldType =
-										data.fields?.find((f) => f.name === col)?.data_type ||
-										"text";
-									return (
-										<td
-											key={`${col}-${row[col] || "null"}`}
-											style={{
-												padding: "0.5rem",
-												borderBottom: "1px solid var(--border)",
-												cursor: "pointer",
-												transition: "background-color 0.2s ease",
-											}}
-											onClick={() =>
-												handleCellClick(row, col, fieldType, row[col])
-											}
-											onKeyDown={(e) => {
-												if (e.key === "Enter" || e.key === " ") {
-													e.preventDefault();
-													handleCellClick(row, col, fieldType, row[col]);
-												}
-											}}
-											onContextMenu={(e) => handleCellRightClick(e, row, col)}
-											onMouseEnter={(e) => {
-												e.target.style.backgroundColor = "var(--surface)";
-											}}
-											onMouseLeave={(e) => {
-												e.target.style.backgroundColor = "transparent";
-											}}
-											aria-label={`Edit ${col} value`}
-										>
-											{row[col] !== null && row[col] !== "NULL" ? (
-												String(row[col])
-											) : (
-												<em style={{ color: "var(--text-muted)" }}>NULL</em>
-											)}
-										</td>
-									);
-								})}
+				<div style={{ overflowX: "auto", width: "100%" }}>
+					<table
+						style={{
+							width: "100%",
+							borderCollapse: "collapse",
+							minWidth: "max-content",
+						}}
+					>
+						<thead>
+							<tr style={{ backgroundColor: "var(--surface)" }}>
+								{columns.map((col) => (
+									<th
+										key={col}
+										style={{
+											padding: "0.5rem",
+											textAlign: "left",
+											borderBottom: "1px solid var(--border)",
+											whiteSpace: "nowrap",
+										}}
+									>
+										{col}
+									</th>
+								))}
 							</tr>
-						))}
-					</tbody>
-				</table>
+						</thead>
+						<tbody>
+							{rows.map((row, index) => (
+								<tr key={`row-${JSON.stringify(row)}-${index}`}>
+									{columns.map((col) => {
+										if (col === "ctid") return null; // Hide ctid column
+										const fieldType =
+											data.fields?.find((f) => f.name === col)?.data_type ||
+											"text";
+										return (
+											<td
+												key={`${col}-${row[col] || "null"}`}
+												style={{
+													padding: "0.5rem",
+													borderBottom: "1px solid var(--border)",
+													cursor: "pointer",
+													transition: "background-color 0.2s ease",
+													whiteSpace: "nowrap",
+													maxWidth: "300px",
+													overflow: "hidden",
+													textOverflow: "ellipsis",
+												}}
+												onClick={() =>
+													handleCellClick(row, col, fieldType, row[col])
+												}
+												onKeyDown={(e) => {
+													if (e.key === "Enter" || e.key === " ") {
+														e.preventDefault();
+														handleCellClick(row, col, fieldType, row[col]);
+													}
+												}}
+												onContextMenu={(e) => handleCellRightClick(e, row, col)}
+												onMouseEnter={(e) => {
+													e.target.style.backgroundColor = "var(--surface)";
+												}}
+												onMouseLeave={(e) => {
+													e.target.style.backgroundColor = "transparent";
+												}}
+												aria-label={`Edit ${col} value`}
+											>
+												{row[col] !== null && row[col] !== "NULL" ? (
+													String(row[col])
+												) : (
+													<em style={{ color: "var(--text-muted)" }}>NULL</em>
+												)}
+											</td>
+										);
+									})}
+								</tr>
+							))}
+						</tbody>
+					</table>
+				</div>
 			</div>
 		);
 	};

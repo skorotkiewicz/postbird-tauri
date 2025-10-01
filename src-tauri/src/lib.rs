@@ -124,22 +124,22 @@ struct DatabaseOperationResult {
 // Universal SQL execution function
 #[tauri::command]
 async fn execute_sql(request: UniversalQueryRequest) -> UniversalQueryResult {
-    println!("Executing SQL: {}", request.sql);
-    
     match PgPool::connect(&request.connection_string).await {
         Ok(pool) => {
-            // Check if it's a SELECT query (for data retrieval)
-            let sql_upper = request.sql.trim().to_uppercase();
-            let is_select = sql_upper.starts_with("SELECT") || 
-                           sql_upper.starts_with("WITH") ||
-                           sql_upper.starts_with("SHOW") ||
-                           sql_upper.starts_with("DESCRIBE") ||
-                           sql_upper.starts_with("EXPLAIN");
-            
-            if is_select {
-                // For SELECT queries, return data
-                match sqlx::query(&request.sql).fetch_all(&pool).await {
-                    Ok(rows) => {
+            // Execute any SQL query and try to fetch results
+            match sqlx::query(&request.sql).fetch_all(&pool).await {
+                Ok(rows) => {
+                    if rows.is_empty() {
+                        // No rows returned - this was likely a DDL/DML query
+                        UniversalQueryResult {
+                            success: true,
+                            error: None,
+                            data: None,
+                            row_count: Some(0),
+                            message: Some("Query executed successfully.".to_string()),
+                        }
+                    } else {
+                        // Rows returned - this was a SELECT query
                         let mut data = Vec::new();
                         for row in rows {
                             let mut row_data = HashMap::new();
@@ -158,34 +158,13 @@ async fn execute_sql(request: UniversalQueryRequest) -> UniversalQueryResult {
                             message: Some(format!("Query executed successfully. {} rows returned.", data.len())),
                         }
                     }
-                    Err(e) => UniversalQueryResult {
-                        success: false,
-                        error: Some(format!("Query execution failed: {}", e)),
-                        data: None,
-                        row_count: None,
-                        message: None,
-                    }
                 }
-            } else {
-                // For non-SELECT queries (INSERT, UPDATE, DELETE, DDL), just execute
-                match sqlx::query(&request.sql).execute(&pool).await {
-                    Ok(result) => {
-                        let rows_affected = result.rows_affected();
-                        UniversalQueryResult {
-                            success: true,
-                            error: None,
-                            data: None,
-                            row_count: Some(rows_affected as usize),
-                            message: Some(format!("Query executed successfully. {} rows affected.", rows_affected)),
-                        }
-                    }
-                    Err(e) => UniversalQueryResult {
-                        success: false,
-                        error: Some(format!("Query execution failed: {}", e)),
-                        data: None,
-                        row_count: None,
-                        message: None,
-                    }
+                Err(e) => UniversalQueryResult {
+                    success: false,
+                    error: Some(format!("Query execution failed: {}", e)),
+                    data: None,
+                    row_count: None,
+                    message: None,
                 }
             }
         }
