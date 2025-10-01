@@ -269,6 +269,56 @@ struct UserOperationResult {
     message: Option<String>,
 }
 
+#[derive(Debug, Serialize, Deserialize)]
+struct QueryBuilderRequest {
+    connection_string: String,
+    table_name: String,
+    columns: Vec<String>,
+    conditions: Vec<QueryCondition>,
+    order_by: Vec<String>,
+    limit: Option<u32>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct QueryCondition {
+    column: String,
+    operator: String,
+    value: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct DataGeneratorRequest {
+    connection_string: String,
+    table_name: String,
+    row_count: u32,
+    column_data: Vec<ColumnData>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct ColumnData {
+    column_name: String,
+    data_type: String,
+    generator_type: String,
+    min_value: Option<String>,
+    max_value: Option<String>,
+    pattern: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct SchemaCompareRequest {
+    connection_string: String,
+    source_schema: String,
+    target_schema: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct ToolOperationResult {
+    success: bool,
+    error: Option<String>,
+    message: Option<String>,
+    data: Option<String>,
+}
+
 // Test database connection
 #[tauri::command]
 async fn test_connection(connection_string: String, _options: ConnectionOptions) -> ConnectionTestResult {
@@ -1234,6 +1284,287 @@ async fn alter_user(request: AlterUserRequest) -> UserOperationResult {
     }
 }
 
+// Query Builder - Generate SQL query
+#[tauri::command]
+async fn query_builder(request: QueryBuilderRequest) -> ToolOperationResult {
+    match PgPool::connect(&request.connection_string).await {
+        Ok(_pool) => {
+            let mut sql = String::new();
+            
+            // SELECT clause
+            if request.columns.is_empty() {
+                sql.push_str("SELECT *");
+            } else {
+                let columns_str = request.columns.iter()
+                    .map(|col| format!("\"{}\"", col))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                sql.push_str(&format!("SELECT {}", columns_str));
+            }
+            
+            // FROM clause
+            sql.push_str(&format!(" FROM \"{}\"", request.table_name));
+            
+            // WHERE clause
+            if !request.conditions.is_empty() {
+                sql.push_str(" WHERE ");
+                let conditions_str = request.conditions.iter()
+                    .map(|cond| {
+                        let value = if cond.value.parse::<f64>().is_ok() || cond.value.parse::<i64>().is_ok() {
+                            cond.value.clone()
+                        } else {
+                            format!("'{}'", cond.value.replace("'", "''"))
+                        };
+                        format!("\"{}\" {} {}", cond.column, cond.operator, value)
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" AND ");
+                sql.push_str(&conditions_str);
+            }
+            
+            // ORDER BY clause
+            if !request.order_by.is_empty() {
+                sql.push_str(" ORDER BY ");
+                let order_str = request.order_by.iter()
+                    .map(|col| format!("\"{}\"", col))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                sql.push_str(&order_str);
+            }
+            
+            // LIMIT clause
+            if let Some(limit) = request.limit {
+                sql.push_str(&format!(" LIMIT {}", limit));
+            }
+            
+            sql.push(';');
+            
+            ToolOperationResult {
+                success: true,
+                error: None,
+                message: Some("Query generated successfully".to_string()),
+                data: Some(sql),
+            }
+        }
+        Err(e) => ToolOperationResult {
+            success: false,
+            error: Some(format!("Failed to connect to database: {}", e)),
+            message: None,
+            data: None,
+        },
+    }
+}
+
+// Data Generator - Generate sample data
+#[tauri::command]
+async fn data_generator(request: DataGeneratorRequest) -> ToolOperationResult {
+    match PgPool::connect(&request.connection_string).await {
+        Ok(_pool) => {
+            let mut insert_statements = Vec::new();
+            
+            for i in 1..=request.row_count {
+                let mut values = Vec::new();
+                
+                for col_data in &request.column_data {
+                    let value = match col_data.generator_type.as_str() {
+                        "random_string" => {
+                            let length = col_data.max_value.as_ref()
+                                .and_then(|v| v.parse::<usize>().ok())
+                                .unwrap_or(10);
+                            format!("'{}'", generate_random_string(length))
+                        },
+                        "random_number" => {
+                            let min = col_data.min_value.as_ref()
+                                .and_then(|v| v.parse::<i64>().ok())
+                                .unwrap_or(1);
+                            let max = col_data.max_value.as_ref()
+                                .and_then(|v| v.parse::<i64>().ok())
+                                .unwrap_or(100);
+                            generate_random_number(min, max).to_string()
+                        },
+                        "random_email" => {
+                            format!("'user{}@example.com'", i)
+                        },
+                        "random_date" => {
+                            format!("'{}'", generate_random_date())
+                        },
+                        "sequence" => {
+                            i.to_string()
+                        },
+                        "uuid" => {
+                            format!("'{}'", generate_uuid())
+                        },
+                        _ => "NULL".to_string(),
+                    };
+                    values.push(value);
+                }
+                
+                let insert_sql = format!(
+                    "INSERT INTO \"{}\" ({}) VALUES ({});",
+                    request.table_name,
+                    request.column_data.iter()
+                        .map(|col| format!("\"{}\"", col.column_name))
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    values.join(", ")
+                );
+                
+                insert_statements.push(insert_sql);
+            }
+            
+            let sql_content = insert_statements.join("\n");
+            
+            ToolOperationResult {
+                success: true,
+                error: None,
+                message: Some(format!("Generated {} INSERT statements", request.row_count)),
+                data: Some(sql_content),
+            }
+        }
+        Err(e) => ToolOperationResult {
+            success: false,
+            error: Some(format!("Failed to connect to database: {}", e)),
+            message: None,
+            data: None,
+        },
+    }
+}
+
+// Schema Compare - Compare two schemas
+#[tauri::command]
+async fn schema_compare(request: SchemaCompareRequest) -> ToolOperationResult {
+    match PgPool::connect(&request.connection_string).await {
+        Ok(pool) => {
+            let mut comparison = String::new();
+            comparison.push_str(&format!("-- Schema Comparison: {} vs {}\n\n", request.source_schema, request.target_schema));
+            
+            // Compare tables
+            let tables_query = format!(
+                "SELECT 
+                    COALESCE(s.table_name, t.table_name) as table_name,
+                    CASE 
+                        WHEN s.table_name IS NULL THEN 'Missing in source'
+                        WHEN t.table_name IS NULL THEN 'Missing in target'
+                        ELSE 'Present in both'
+                    END as status
+                FROM 
+                    (SELECT table_name FROM information_schema.tables WHERE table_schema = '{}') s
+                FULL OUTER JOIN 
+                    (SELECT table_name FROM information_schema.tables WHERE table_schema = '{}') t
+                ON s.table_name = t.table_name
+                ORDER BY table_name",
+                request.source_schema, request.target_schema
+            );
+            
+            match sqlx::query(&tables_query).fetch_all(&pool).await {
+                Ok(rows) => {
+                    comparison.push_str("-- Tables Comparison\n");
+                    for row in rows {
+                        let table_name: String = row.get("table_name");
+                        let status: String = row.get("status");
+                        comparison.push_str(&format!("-- {}: {}\n", table_name, status));
+                    }
+                    comparison.push_str("\n");
+                }
+                Err(e) => {
+                    return ToolOperationResult {
+                        success: false,
+                        error: Some(format!("Failed to compare tables: {}", e)),
+                        message: None,
+                        data: None,
+                    };
+                }
+            }
+            
+            ToolOperationResult {
+                success: true,
+                error: None,
+                message: Some("Schema comparison completed".to_string()),
+                data: Some(comparison),
+            }
+        }
+        Err(e) => ToolOperationResult {
+            success: false,
+            error: Some(format!("Failed to connect to database: {}", e)),
+            message: None,
+            data: None,
+        },
+    }
+}
+
+// Helper functions for data generation
+fn generate_random_string(length: usize) -> String {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+    use std::time::{SystemTime, UNIX_EPOCH};
+    
+    let mut hasher = DefaultHasher::new();
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos().hash(&mut hasher);
+    let hash = hasher.finish();
+    
+    let chars: Vec<char> = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".chars().collect();
+    let mut result = String::new();
+    
+    for i in 0..length {
+        let idx = ((hash >> (i * 4)) & 0x3F) as usize % chars.len();
+        result.push(chars[idx]);
+    }
+    
+    result
+}
+
+fn generate_random_number(min: i64, max: i64) -> i64 {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+    use std::time::{SystemTime, UNIX_EPOCH};
+    
+    let mut hasher = DefaultHasher::new();
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos().hash(&mut hasher);
+    let hash = hasher.finish();
+    
+    min + (hash as i64 % (max - min + 1))
+}
+
+fn generate_random_date() -> String {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+    let random_offset = (now % 365 * 24 * 60 * 60) as i64;
+    let timestamp = now as i64 - random_offset;
+    
+    // Simple date formatting without chrono
+    let days_since_epoch = timestamp / (24 * 60 * 60);
+    let seconds_in_day = timestamp % (24 * 60 * 60);
+    
+    let year = 1970 + (days_since_epoch / 365);
+    let day_of_year = days_since_epoch % 365;
+    let month = (day_of_year / 30) + 1;
+    let day = (day_of_year % 30) + 1;
+    
+    let hour = seconds_in_day / 3600;
+    let minute = (seconds_in_day % 3600) / 60;
+    let second = seconds_in_day % 60;
+    
+    format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", year, month, day, hour, minute, second)
+}
+
+fn generate_uuid() -> String {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+    use std::time::{SystemTime, UNIX_EPOCH};
+    
+    let mut hasher = DefaultHasher::new();
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos().hash(&mut hasher);
+    let hash = hasher.finish();
+    
+    format!("{:08x}-{:04x}-{:04x}-{:04x}-{:012x}", 
+        (hash >> 32) as u32,
+        (hash >> 16) as u16,
+        hash as u16,
+        (hash >> 48) as u16,
+        hash as u64
+    )
+}
+
 // Export database to SQL
 #[tauri::command]
 async fn export_database(request: ExportRequest) -> FileOperationResult {
@@ -1322,7 +1653,7 @@ async fn export_database(request: ExportRequest) -> FileOperationResult {
                                         
                                         for row in rows {
                                             let mut values = Vec::new();
-                                            for (i, column) in row.columns().into_iter().enumerate() {
+                                            for (i, _column) in row.columns().into_iter().enumerate() {
                                                 let value = match row.try_get::<String, _>(i) {
                                                     Ok(v) => format!("'{}'", v.replace("'", "''")),
                                                     Err(_) => "NULL".to_string(),
@@ -1454,6 +1785,9 @@ pub fn run() {
             create_user,
             drop_user,
             alter_user,
+            query_builder,
+            data_generator,
+            schema_compare,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

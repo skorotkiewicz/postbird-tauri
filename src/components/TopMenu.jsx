@@ -11,6 +11,9 @@ const TopMenu = ({
 	onDropIndex,
 	onCreateUser,
 	onDropUser,
+	onQueryBuilder,
+	onDataGenerator,
+	onSchemaCompare,
 }) => {
 	const [activeMenu, setActiveMenu] = useState(null);
 
@@ -206,23 +209,13 @@ const TopMenu = ({
 					Tools
 				</button>
 				<MenuDropdown isOpen={activeMenu === "tools"}>
-					<MenuItem
-						onClick={() => handleMenuAction(() => console.log("Query Builder"))}
-					>
+					<MenuItem onClick={() => handleMenuAction(onQueryBuilder)}>
 						Query Builder
 					</MenuItem>
-					<MenuItem
-						onClick={() =>
-							handleMenuAction(() => console.log("Data Generator"))
-						}
-					>
+					<MenuItem onClick={() => handleMenuAction(onDataGenerator)}>
 						Data Generator
 					</MenuItem>
-					<MenuItem
-						onClick={() =>
-							handleMenuAction(() => console.log("Schema Compare"))
-						}
-					>
+					<MenuItem onClick={() => handleMenuAction(onSchemaCompare)}>
 						Schema Compare
 					</MenuItem>
 				</MenuDropdown>

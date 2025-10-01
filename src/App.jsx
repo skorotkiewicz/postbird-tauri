@@ -5,11 +5,14 @@ import CreateIndexDialog from "./components/CreateIndexDialog";
 import CreateTableDialog from "./components/CreateTableDialog";
 import CreateUserDialog from "./components/CreateUserDialog";
 import DatabaseScreen from "./components/DatabaseScreen";
+import DataGeneratorDialog from "./components/DataGeneratorDialog";
 import DropIndexDialog from "./components/DropIndexDialog";
 import DropTableDialog from "./components/DropTableDialog";
 import DropUserDialog from "./components/DropUserDialog";
 import ExportDialog from "./components/ExportDialog";
 import ImportDialog from "./components/ImportDialog";
+import QueryBuilderDialog from "./components/QueryBuilderDialog";
+import SchemaCompareDialog from "./components/SchemaCompareDialog";
 import TabSystem from "./components/TabSystem";
 import TopMenu from "./components/TopMenu";
 import "./styles/main.scss";
@@ -36,6 +39,9 @@ function App() {
 	const [showCreateUserDialog, setShowCreateUserDialog] = useState(false);
 	const [showDropUserDialog, setShowDropUserDialog] = useState(false);
 	const [dropUserName, setDropUserName] = useState("");
+	const [showQueryBuilderDialog, setShowQueryBuilderDialog] = useState(false);
+	const [showDataGeneratorDialog, setShowDataGeneratorDialog] = useState(false);
+	const [showSchemaCompareDialog, setShowSchemaCompareDialog] = useState(false);
 
 	const handleTabChange = useCallback((index) => {
 		setActiveTab(index);
@@ -185,6 +191,33 @@ function App() {
 		}
 	};
 
+	const handleQueryBuilder = () => {
+		const currentTab = tabs[activeTab];
+		if (currentTab && currentTab.type === "database") {
+			setShowQueryBuilderDialog(true);
+		} else {
+			alert("Please connect to a database first");
+		}
+	};
+
+	const handleDataGenerator = () => {
+		const currentTab = tabs[activeTab];
+		if (currentTab && currentTab.type === "database") {
+			setShowDataGeneratorDialog(true);
+		} else {
+			alert("Please connect to a database first");
+		}
+	};
+
+	const handleSchemaCompare = () => {
+		const currentTab = tabs[activeTab];
+		if (currentTab && currentTab.type === "database") {
+			setShowSchemaCompareDialog(true);
+		} else {
+			alert("Please connect to a database first");
+		}
+	};
+
 	const handleTableOperationSuccess = () => {
 		// Trigger refresh of the current database tab
 		const currentTab = tabs[activeTab];
@@ -239,6 +272,9 @@ function App() {
 				onDropIndex={handleDropIndex}
 				onCreateUser={handleCreateUser}
 				onDropUser={handleDropUser}
+				onQueryBuilder={handleQueryBuilder}
+				onDataGenerator={handleDataGenerator}
+				onSchemaCompare={handleSchemaCompare}
 			/>
 			<TabSystem
 				tabs={tabs}
@@ -312,6 +348,30 @@ function App() {
 					onClose={() => setShowDropUserDialog(false)}
 					connection={tabs[activeTab]?.connection}
 					username={dropUserName}
+					onSuccess={handleTableOperationSuccess}
+				/>
+			)}
+			{showQueryBuilderDialog && (
+				<QueryBuilderDialog
+					isOpen={showQueryBuilderDialog}
+					onClose={() => setShowQueryBuilderDialog(false)}
+					connection={tabs[activeTab]?.connection}
+					onSuccess={handleTableOperationSuccess}
+				/>
+			)}
+			{showDataGeneratorDialog && (
+				<DataGeneratorDialog
+					isOpen={showDataGeneratorDialog}
+					onClose={() => setShowDataGeneratorDialog(false)}
+					connection={tabs[activeTab]?.connection}
+					onSuccess={handleTableOperationSuccess}
+				/>
+			)}
+			{showSchemaCompareDialog && (
+				<SchemaCompareDialog
+					isOpen={showSchemaCompareDialog}
+					onClose={() => setShowSchemaCompareDialog(false)}
+					connection={tabs[activeTab]?.connection}
 					onSuccess={handleTableOperationSuccess}
 				/>
 			)}
