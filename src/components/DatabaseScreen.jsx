@@ -189,7 +189,7 @@ const DatabaseScreen = ({ connection }) => {
 						borderBottom: "1px solid var(--border)",
 					}}
 				>
-					<strong>{data.rowCount || 0} rows returned</strong>
+					<strong>{data.row_count || 0} rows returned</strong>
 				</div>
 				<div style={{ overflowX: "auto", width: "100%" }}>
 					<table

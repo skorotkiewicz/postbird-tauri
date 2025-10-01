@@ -130,11 +130,11 @@ async fn execute_sql(request: UniversalQueryRequest) -> UniversalQueryResult {
             match sqlx::query(&request.sql).fetch_all(&pool).await {
                 Ok(rows) => {
                     if rows.is_empty() {
-                        // No rows returned - this was likely a DDL/DML query
+                        // No rows returned - this could be a DDL/DML query or empty SELECT
                         UniversalQueryResult {
                             success: true,
                             error: None,
-                            data: None,
+                            data: Some(Vec::new()), // Empty array instead of None
                             row_count: Some(0),
                             message: Some("Query executed successfully.".to_string()),
                         }
