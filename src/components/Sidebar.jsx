@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "preact/hooks";
 
-const Sidebar = ({ connection }) => {
+const Sidebar = ({ connection, onTableClick }) => {
 	const [databases, setDatabases] = useState([]);
 	const [tables, setTables] = useState([]);
 	const [loading, setLoading] = useState(false);
@@ -42,8 +42,10 @@ const Sidebar = ({ connection }) => {
 	};
 
 	const handleTableClick = (tableName) => {
-		// This could trigger a query to show table structure or data
 		console.log("Table clicked:", tableName);
+		if (onTableClick) {
+			onTableClick(tableName);
+		}
 	};
 
 	return (

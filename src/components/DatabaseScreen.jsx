@@ -9,8 +9,17 @@ const DatabaseScreen = ({ connection }) => {
 	const [error, setError] = useState("");
 	const textareaRef = useRef(null);
 
-	const executeQuery = async () => {
-		if (!query.trim()) return;
+	const handleTableClick = (tableName) => {
+		// Generate a SELECT query for the clicked table
+		const newQuery = `SELECT * FROM "${tableName}" LIMIT 100;`;
+		setQuery(newQuery);
+		// Auto-execute the query
+		executeQuery(newQuery);
+	};
+
+	const executeQuery = async (queryToExecute = null) => {
+		const queryText = queryToExecute || query;
+		if (!queryText.trim()) return;
 
 		setLoading(true);
 		setError("");
@@ -19,7 +28,7 @@ const DatabaseScreen = ({ connection }) => {
 		try {
 			const result = await invoke("execute_query", {
 				connectionString: connection.connectionString,
-				query: query.trim(),
+				query: queryText.trim(),
 			});
 
 			if (result.success) {
@@ -105,7 +114,7 @@ const DatabaseScreen = ({ connection }) => {
 		<div class="db-screen">
 			<div style={{ display: "flex", height: "100%" }}>
 				{/* Sidebar */}
-				<Sidebar connection={connection} />
+				<Sidebar connection={connection} onTableClick={handleTableClick} />
 
 				{/* Main content */}
 				<div class="db-main">
