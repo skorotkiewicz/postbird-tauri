@@ -208,6 +208,30 @@ struct TableOperationResult {
     message: Option<String>,
 }
 
+#[derive(Debug, Serialize, Deserialize)]
+struct CreateIndexRequest {
+    connection_string: String,
+    index_name: String,
+    table_name: String,
+    columns: Vec<String>,
+    index_type: String,
+    is_unique: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct DropIndexRequest {
+    connection_string: String,
+    index_name: String,
+    table_name: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct IndexOperationResult {
+    success: bool,
+    error: Option<String>,
+    message: Option<String>,
+}
+
 // Test database connection
 #[tauri::command]
 async fn test_connection(connection_string: String, _options: ConnectionOptions) -> ConnectionTestResult {
@@ -902,6 +926,110 @@ async fn drop_column(request: DropColumnRequest) -> TableOperationResult {
     }
 }
 
+// Create index
+#[tauri::command]
+async fn create_index(request: CreateIndexRequest) -> IndexOperationResult {
+    match PgPool::connect(&request.connection_string).await {
+        Ok(pool) => {
+            if request.columns.is_empty() {
+                return IndexOperationResult {
+                    success: false,
+                    error: Some("At least one column is required for the index".to_string()),
+                    message: None,
+                };
+            }
+
+            let unique_clause = if request.is_unique { "UNIQUE " } else { "" };
+            let columns_str = request.columns.iter()
+                .map(|col| format!("\"{}\"", col))
+                .collect::<Vec<_>>()
+                .join(", ");
+
+            let create_sql = format!(
+                "CREATE {}INDEX \"{}\" ON \"{}\" USING {} ({})",
+                unique_clause,
+                request.index_name,
+                request.table_name,
+                request.index_type,
+                columns_str
+            );
+
+            match sqlx::query(&create_sql).execute(&pool).await {
+                Ok(_) => IndexOperationResult {
+                    success: true,
+                    error: None,
+                    message: Some(format!("Index '{}' created successfully", request.index_name)),
+                },
+                Err(e) => IndexOperationResult {
+                    success: false,
+                    error: Some(format!("Failed to create index: {}", e)),
+                    message: None,
+                },
+            }
+        }
+        Err(e) => IndexOperationResult {
+            success: false,
+            error: Some(format!("Failed to connect to database: {}", e)),
+            message: None,
+        },
+    }
+}
+
+// Drop index
+#[tauri::command]
+async fn drop_index(request: DropIndexRequest) -> IndexOperationResult {
+    match PgPool::connect(&request.connection_string).await {
+        Ok(pool) => {
+            let drop_sql = format!("DROP INDEX \"{}\"", request.index_name);
+
+            match sqlx::query(&drop_sql).execute(&pool).await {
+                Ok(_) => IndexOperationResult {
+                    success: true,
+                    error: None,
+                    message: Some(format!("Index '{}' dropped successfully", request.index_name)),
+                },
+                Err(e) => IndexOperationResult {
+                    success: false,
+                    error: Some(format!("Failed to drop index: {}", e)),
+                    message: None,
+                },
+            }
+        }
+        Err(e) => IndexOperationResult {
+            success: false,
+            error: Some(format!("Failed to connect to database: {}", e)),
+            message: None,
+        },
+    }
+}
+
+// Get table columns for index creation
+#[tauri::command]
+async fn get_table_columns(connection_string: String, table_name: String) -> Result<Vec<String>, String> {
+    match PgPool::connect(&connection_string).await {
+        Ok(pool) => {
+            let query = format!(
+                "SELECT column_name 
+                FROM information_schema.columns 
+                WHERE table_name = '{}' AND table_schema = 'public'
+                ORDER BY ordinal_position",
+                table_name
+            );
+
+            match sqlx::query(&query).fetch_all(&pool).await {
+                Ok(rows) => {
+                    let columns: Vec<String> = rows.iter()
+                        .map(|row| row.get("column_name"))
+                        .collect();
+                    Ok(columns)
+                }
+                Err(e) => Err(format!("Failed to fetch columns: {}", e)),
+            }
+        }
+        Err(e) => Err(e.to_string()),
+    }
+}
+
 // Export database to SQL
 #[tauri::command]
 async fn export_database(request: ExportRequest) -> FileOperationResult {
@@ -1116,6 +1244,9 @@ pub fn run() {
             drop_table,
             add_column,
             drop_column,
+            create_index,
+            drop_index,
+            get_table_columns,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

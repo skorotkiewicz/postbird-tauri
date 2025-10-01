@@ -1,8 +1,10 @@
 import { useCallback, useState } from "preact/hooks";
 import ConnectionForm from "./components/ConnectionForm";
 import ConnectionManager from "./components/ConnectionManager";
+import CreateIndexDialog from "./components/CreateIndexDialog";
 import CreateTableDialog from "./components/CreateTableDialog";
 import DatabaseScreen from "./components/DatabaseScreen";
+import DropIndexDialog from "./components/DropIndexDialog";
 import DropTableDialog from "./components/DropTableDialog";
 import ExportDialog from "./components/ExportDialog";
 import ImportDialog from "./components/ImportDialog";
@@ -25,6 +27,10 @@ function App() {
 	const [showCreateTableDialog, setShowCreateTableDialog] = useState(false);
 	const [showDropTableDialog, setShowDropTableDialog] = useState(false);
 	const [dropTableName, setDropTableName] = useState("");
+	const [showCreateIndexDialog, setShowCreateIndexDialog] = useState(false);
+	const [createIndexTableName, setCreateIndexTableName] = useState("");
+	const [showDropIndexDialog, setShowDropIndexDialog] = useState(false);
+	const [dropIndexName, setDropIndexName] = useState("");
 
 	const handleTabChange = useCallback((index) => {
 		setActiveTab(index);
@@ -126,6 +132,32 @@ function App() {
 		}
 	};
 
+	const handleCreateIndex = () => {
+		const currentTab = tabs[activeTab];
+		if (currentTab && currentTab.type === "database") {
+			const tableName = prompt("Enter table name for the index:");
+			if (tableName?.trim()) {
+				setCreateIndexTableName(tableName.trim());
+				setShowCreateIndexDialog(true);
+			}
+		} else {
+			alert("Please connect to a database first");
+		}
+	};
+
+	const handleDropIndex = () => {
+		const currentTab = tabs[activeTab];
+		if (currentTab && currentTab.type === "database") {
+			const indexName = prompt("Enter index name to drop:");
+			if (indexName?.trim()) {
+				setDropIndexName(indexName.trim());
+				setShowDropIndexDialog(true);
+			}
+		} else {
+			alert("Please connect to a database first");
+		}
+	};
+
 	const handleTableOperationSuccess = () => {
 		// Trigger refresh of the current database tab
 		const currentTab = tabs[activeTab];
@@ -176,6 +208,8 @@ function App() {
 				onExport={handleExport}
 				onCreateTable={handleCreateTable}
 				onDropTable={handleDropTable}
+				onCreateIndex={handleCreateIndex}
+				onDropIndex={handleDropIndex}
 			/>
 			<TabSystem
 				tabs={tabs}
@@ -214,6 +248,24 @@ function App() {
 					onClose={() => setShowDropTableDialog(false)}
 					connection={tabs[activeTab]?.connection}
 					tableName={dropTableName}
+					onSuccess={handleTableOperationSuccess}
+				/>
+			)}
+			{showCreateIndexDialog && (
+				<CreateIndexDialog
+					isOpen={showCreateIndexDialog}
+					onClose={() => setShowCreateIndexDialog(false)}
+					connection={tabs[activeTab]?.connection}
+					tableName={createIndexTableName}
+					onSuccess={handleTableOperationSuccess}
+				/>
+			)}
+			{showDropIndexDialog && (
+				<DropIndexDialog
+					isOpen={showDropIndexDialog}
+					onClose={() => setShowDropIndexDialog(false)}
+					connection={tabs[activeTab]?.connection}
+					indexName={dropIndexName}
 					onSuccess={handleTableOperationSuccess}
 				/>
 			)}
