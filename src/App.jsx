@@ -2,6 +2,8 @@ import { useCallback, useState } from "preact/hooks";
 import ConnectionForm from "./components/ConnectionForm";
 import ConnectionManager from "./components/ConnectionManager";
 import DatabaseScreen from "./components/DatabaseScreen";
+import ExportDialog from "./components/ExportDialog";
+import ImportDialog from "./components/ImportDialog";
 import TabSystem from "./components/TabSystem";
 import TopMenu from "./components/TopMenu";
 import "./styles/main.scss";
@@ -16,6 +18,8 @@ function App() {
 		},
 	]);
 	const [activeTab, setActiveTab] = useState(0);
+	const [showExportDialog, setShowExportDialog] = useState(false);
+	const [showImportDialog, setShowImportDialog] = useState(false);
 
 	const handleTabChange = useCallback((index) => {
 		setActiveTab(index);
@@ -78,13 +82,21 @@ function App() {
 	};
 
 	const handleImport = () => {
-		console.log("Import SQL file - not implemented yet");
-		// TODO: Implement file import
+		const currentTab = tabs[activeTab];
+		if (currentTab && currentTab.type === "database") {
+			setShowImportDialog(true);
+		} else {
+			alert("Please connect to a database first");
+		}
 	};
 
 	const handleExport = () => {
-		console.log("Export database - not implemented yet");
-		// TODO: Implement database export
+		const currentTab = tabs[activeTab];
+		if (currentTab && currentTab.type === "database") {
+			setShowExportDialog(true);
+		} else {
+			alert("Please connect to a database first");
+		}
 	};
 
 	const renderTabContent = () => {
@@ -131,6 +143,22 @@ function App() {
 				onTabClose={handleTabClose}
 			/>
 			<div class="tab-content active">{renderTabContent()}</div>
+
+			{/* Dialogs */}
+			{showExportDialog && (
+				<ExportDialog
+					isOpen={showExportDialog}
+					onClose={() => setShowExportDialog(false)}
+					connection={tabs[activeTab]?.connection}
+				/>
+			)}
+			{showImportDialog && (
+				<ImportDialog
+					isOpen={showImportDialog}
+					onClose={() => setShowImportDialog(false)}
+					connection={tabs[activeTab]?.connection}
+				/>
+			)}
 		</div>
 	);
 }

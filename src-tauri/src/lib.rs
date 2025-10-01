@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use sqlx::{PgPool, Row, Column};
+use sqlx::types::chrono::Utc;
 
 #[derive(Debug, Serialize, Deserialize)]
 struct ConnectionOptions {
@@ -139,6 +140,28 @@ struct ProcedureInfo {
     arguments: String,
     language: String,
     source: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct ExportRequest {
+    connection_string: String,
+    database_name: String,
+    export_data: bool,
+    export_structure: bool,
+    export_owners: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct ImportRequest {
+    connection_string: String,
+    sql_content: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct FileOperationResult {
+    success: bool,
+    error: Option<String>,
+    message: Option<String>,
 }
 
 // Test database connection
@@ -656,6 +679,197 @@ async fn get_procedures(connection_string: String) -> Result<Vec<ProcedureInfo>,
     }
 }
 
+// Export database to SQL
+#[tauri::command]
+async fn export_database(request: ExportRequest) -> FileOperationResult {
+    match PgPool::connect(&request.connection_string).await {
+        Ok(pool) => {
+            let mut sql_content = String::new();
+            
+            // Add header
+            sql_content.push_str("-- PostgreSQL database export\n");
+            sql_content.push_str(&format!("-- Database: {}\n", request.database_name));
+            sql_content.push_str(&format!("-- Generated: {}\n\n", Utc::now().format("%Y-%m-%d %H:%M:%S UTC")));
+            
+            if request.export_structure {
+                // Export tables structure
+                let tables_query = "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY table_name";
+                
+                match sqlx::query(tables_query).fetch_all(&pool).await {
+                    Ok(tables) => {
+                        for table_row in tables {
+                            let table_name: String = table_row.get("table_name");
+                            
+                            // Get table structure
+                            let create_table_query = format!(
+                                "SELECT 
+                                    'CREATE TABLE \"' || table_name || '\" (' || 
+                                    string_agg(
+                                        '\"' || column_name || '\" ' || 
+                                        CASE 
+                                            WHEN data_type = 'character varying' THEN 'VARCHAR(' || COALESCE(character_maximum_length::text, '') || ')'
+                                            WHEN data_type = 'character' THEN 'CHAR(' || COALESCE(character_maximum_length::text, '') || ')'
+                                            WHEN data_type = 'numeric' THEN 'NUMERIC(' || COALESCE(numeric_precision::text, '') || ',' || COALESCE(numeric_scale::text, '') || ')'
+                                            ELSE UPPER(data_type)
+                                        END ||
+                                        CASE WHEN is_nullable = 'NO' THEN ' NOT NULL' ELSE '' END ||
+                                        CASE WHEN column_default IS NOT NULL THEN ' DEFAULT ' || column_default ELSE '' END,
+                                        ', '
+                                    ) || ');' as create_statement
+                                FROM information_schema.columns 
+                                WHERE table_name = '{}' AND table_schema = 'public'
+                                GROUP BY table_name",
+                                table_name
+                            );
+                            
+                            match sqlx::query(&create_table_query).fetch_one(&pool).await {
+                                Ok(row) => {
+                                    if let Ok(create_statement) = row.try_get::<String, _>("create_statement") {
+                                        sql_content.push_str(&format!("{}\n\n", create_statement));
+                                    }
+                                }
+                                Err(e) => {
+                                    return FileOperationResult {
+                                        success: false,
+                                        error: Some(format!("Failed to get structure for table {}: {}", table_name, e)),
+                                        message: None,
+                                    };
+                                }
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        return FileOperationResult {
+                            success: false,
+                            error: Some(format!("Failed to get tables: {}", e)),
+                            message: None,
+                        };
+                    }
+                }
+            }
+            
+            if request.export_data {
+                // Export data
+                let tables_query = "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY table_name";
+                
+                match sqlx::query(tables_query).fetch_all(&pool).await {
+                    Ok(tables) => {
+                        for table_row in tables {
+                            let table_name: String = table_row.get("table_name");
+                            
+                            // Get all data from table
+                            let data_query = format!("SELECT * FROM \"{}\"", table_name);
+                            
+                            match sqlx::query(&data_query).fetch_all(&pool).await {
+                                Ok(rows) => {
+                                    if !rows.is_empty() {
+                                        sql_content.push_str(&format!("-- Data for table: {}\n", table_name));
+                                        
+                                        for row in rows {
+                                            let mut values = Vec::new();
+                                            for (i, column) in row.columns().into_iter().enumerate() {
+                                                let value = match row.try_get::<String, _>(i) {
+                                                    Ok(v) => format!("'{}'", v.replace("'", "''")),
+                                                    Err(_) => "NULL".to_string(),
+                                                };
+                                                values.push(value);
+                                            }
+                                            
+                                            sql_content.push_str(&format!(
+                                                "INSERT INTO \"{}\" VALUES ({});\n",
+                                                table_name,
+                                                values.join(", ")
+                                            ));
+                                        }
+                                        sql_content.push_str("\n");
+                                    }
+                                }
+                                Err(e) => {
+                                    return FileOperationResult {
+                                        success: false,
+                                        error: Some(format!("Failed to get data for table {}: {}", table_name, e)),
+                                        message: None,
+                                    };
+                                }
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        return FileOperationResult {
+                            success: false,
+                            error: Some(format!("Failed to get tables for data export: {}", e)),
+                            message: None,
+                        };
+                    }
+                }
+            }
+            
+            FileOperationResult {
+                success: true,
+                error: None,
+                message: Some(sql_content),
+            }
+        }
+        Err(e) => FileOperationResult {
+            success: false,
+            error: Some(format!("Failed to connect to database: {}", e)),
+            message: None,
+        },
+    }
+}
+
+// Import SQL from content
+#[tauri::command]
+async fn import_sql(request: ImportRequest) -> FileOperationResult {
+    match PgPool::connect(&request.connection_string).await {
+        Ok(pool) => {
+            // Split SQL content into individual statements
+            let statements: Vec<&str> = request.sql_content
+                .split(';')
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty() && !s.starts_with("--"))
+                .collect();
+            
+            let mut executed_count = 0;
+            let mut errors = Vec::new();
+            
+            for statement in statements {
+                if statement.trim().is_empty() {
+                    continue;
+                }
+                
+                match sqlx::query(statement).execute(&pool).await {
+                    Ok(_) => {
+                        executed_count += 1;
+                    }
+                    Err(e) => {
+                        errors.push(format!("Statement failed: {} - Error: {}", statement, e));
+                    }
+                }
+            }
+            
+            if errors.is_empty() {
+                FileOperationResult {
+                    success: true,
+                    error: None,
+                    message: Some(format!("Successfully executed {} SQL statements", executed_count)),
+                }
+            } else {
+                FileOperationResult {
+                    success: false,
+                    error: Some(errors.join("\n")),
+                    message: Some(format!("Executed {} statements, {} failed", executed_count, errors.len())),
+                }
+            }
+        }
+        Err(e) => FileOperationResult {
+            success: false,
+            error: Some(format!("Failed to connect to database: {}", e)),
+            message: None,
+        },
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -673,6 +887,8 @@ pub fn run() {
             get_users,
             get_extensions,
             get_procedures,
+            export_database,
+            import_sql,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
