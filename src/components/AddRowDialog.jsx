@@ -21,18 +21,31 @@ const AddRowDialog = ({
 
 	const loadTableStructure = async () => {
 		try {
-			const result = await invoke("get_table_structure", {
-				connectionString: connection.connectionString,
-				tableName: tableName,
+			const result = await invoke("execute_sql", {
+				request: {
+					connection_string: connection.connectionString,
+					sql: `SELECT column_name, data_type, character_maximum_length, column_default, is_nullable, ordinal_position FROM information_schema.columns WHERE table_name = '${tableName}' AND table_schema = 'public' ORDER BY ordinal_position`,
+				},
 			});
 
-			setColumns(result.columns);
-			// Initialize values with empty strings
-			const initialValues = {};
-			result.columns.forEach((col) => {
-				initialValues[col.column_name] = "";
-			});
-			setValues(initialValues);
+			if (result.success && result.data) {
+				const columns = result.data.map((row) => ({
+					column_name: row.column_name,
+					data_type: row.data_type,
+					character_maximum_length: row.character_maximum_length,
+					column_default: row.column_default,
+					is_nullable: row.is_nullable === "YES",
+					ordinal_position: parseInt(row.ordinal_position),
+				}));
+
+				setColumns(columns);
+				// Initialize values with empty strings
+				const initialValues = {};
+				columns.forEach((col) => {
+					initialValues[col.column_name] = "";
+				});
+				setValues(initialValues);
+			}
 		} catch (err) {
 			setError(err.message || "Failed to load table structure");
 		}
@@ -51,22 +64,29 @@ const AddRowDialog = ({
 		setError("");
 
 		try {
-			// Convert values to proper format
-			const insertValues = {};
+			// Build INSERT SQL
+			const columnsList = [];
+			const valuesList = [];
+
 			columns.forEach((col) => {
 				const value = values[col.column_name];
-				if (value === "" || value === null) {
-					insertValues[col.column_name] = null;
-				} else {
-					insertValues[col.column_name] = value;
+				if (value !== "" && value !== null) {
+					columnsList.push(`"${col.column_name}"`);
+					valuesList.push(`'${String(value).replace(/'/g, "''")}'`);
 				}
 			});
 
-			const result = await invoke("insert_row", {
+			if (columnsList.length === 0) {
+				setError("At least one field must have a value");
+				return;
+			}
+
+			const sql = `INSERT INTO "${tableName}" (${columnsList.join(", ")}) VALUES (${valuesList.join(", ")})`;
+
+			const result = await invoke("execute_sql", {
 				request: {
 					connection_string: connection.connectionString,
-					table_name: tableName,
-					values: insertValues,
+					sql: sql,
 				},
 			});
 

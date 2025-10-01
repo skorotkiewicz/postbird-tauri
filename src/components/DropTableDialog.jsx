@@ -17,11 +17,13 @@ const DropTableDialog = ({
 		setError("");
 
 		try {
-			const result = await invoke("drop_table", {
+			const cascadeClause = cascade ? " CASCADE" : "";
+			const sql = `DROP TABLE "${tableName}"${cascadeClause}`;
+
+			const result = await invoke("execute_sql", {
 				request: {
 					connection_string: connection.connectionString,
-					table_name: tableName,
-					cascade: cascade,
+					sql: sql,
 				},
 			});
 

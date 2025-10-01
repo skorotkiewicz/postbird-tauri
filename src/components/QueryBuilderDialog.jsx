@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useState, useEffect } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 
 const QueryBuilderDialog = ({ isOpen, onClose, connection }) => {
 	const [tableName, setTableName] = useState("");
@@ -13,7 +13,20 @@ const QueryBuilderDialog = ({ isOpen, onClose, connection }) => {
 	const [error, setError] = useState("");
 	const [generatedQuery, setGeneratedQuery] = useState("");
 
-	const operators = ["=", "!=", "<", ">", "<=", ">=", "LIKE", "ILIKE", "IN", "NOT IN", "IS NULL", "IS NOT NULL"];
+	const operators = [
+		"=",
+		"!=",
+		"<",
+		">",
+		"<=",
+		">=",
+		"LIKE",
+		"ILIKE",
+		"IN",
+		"NOT IN",
+		"IS NULL",
+		"IS NOT NULL",
+	];
 
 	useEffect(() => {
 		if (isOpen) {
@@ -29,10 +42,17 @@ const QueryBuilderDialog = ({ isOpen, onClose, connection }) => {
 
 	const loadTables = async () => {
 		try {
-			const tables = await invoke("get_tables", {
-				connection_string: connection.connectionString,
+			const result = await invoke("execute_sql", {
+				request: {
+					connection_string: connection.connectionString,
+					sql: "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename",
+				},
 			});
-			setAvailableTables(tables);
+
+			if (result.success && result.data) {
+				const tables = result.data.map((row) => Object.values(row)[0]);
+				setAvailableTables(tables);
+			}
 		} catch (err) {
 			setError(err.message || "Failed to load tables");
 		}
@@ -40,11 +60,17 @@ const QueryBuilderDialog = ({ isOpen, onClose, connection }) => {
 
 	const loadTableColumns = async () => {
 		try {
-			const columns = await invoke("get_table_columns", {
-				connection_string: connection.connectionString,
-				table_name: tableName,
+			const result = await invoke("execute_sql", {
+				request: {
+					connection_string: connection.connectionString,
+					sql: `SELECT column_name FROM information_schema.columns WHERE table_name = '${tableName}' AND table_schema = 'public' ORDER BY ordinal_position`,
+				},
 			});
-			setAvailableColumns(columns);
+
+			if (result.success && result.data) {
+				const columns = result.data.map((row) => row.column_name);
+				setAvailableColumns(columns);
+			}
 		} catch (err) {
 			setError(err.message || "Failed to load table columns");
 		}
@@ -79,10 +105,10 @@ const QueryBuilderDialog = ({ isOpen, onClose, connection }) => {
 	};
 
 	const handleColumnToggle = (columnName) => {
-		setSelectedColumns(prev =>
+		setSelectedColumns((prev) =>
 			prev.includes(columnName)
-				? prev.filter(col => col !== columnName)
-				: [...prev, columnName]
+				? prev.filter((col) => col !== columnName)
+				: [...prev, columnName],
 		);
 	};
 
@@ -101,8 +127,14 @@ const QueryBuilderDialog = ({ isOpen, onClose, connection }) => {
 					connection_string: connection.connectionString,
 					table_name: tableName,
 					columns: selectedColumns,
-					conditions: conditions.filter(cond => cond.column && cond.operator && cond.value),
-					order_by: orderBy.filter(col => col.trim()),
+					conditions: conditions
+						.filter((cond) => cond.column && cond.operator && cond.value)
+						.map((cond) => ({
+							column: cond.column,
+							operator: cond.operator,
+							value: cond.value,
+						})),
+					order_by: orderBy.filter((col) => col.trim()),
 					limit: limit.trim() ? parseInt(limit.trim(), 10) : null,
 				},
 			});
@@ -206,7 +238,14 @@ const QueryBuilderDialog = ({ isOpen, onClose, connection }) => {
 					</div>
 				)}
 
-				<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem", marginBottom: "1rem" }}>
+				<div
+					style={{
+						display: "grid",
+						gridTemplateColumns: "1fr 1fr",
+						gap: "1rem",
+						marginBottom: "1rem",
+					}}
+				>
 					{/* Left Column */}
 					<div>
 						{/* Table Selection */}
@@ -341,7 +380,9 @@ const QueryBuilderDialog = ({ isOpen, onClose, connection }) => {
 									>
 										<select
 											value={condition.column}
-											onChange={(e) => updateCondition(index, "column", e.target.value)}
+											onChange={(e) =>
+												updateCondition(index, "column", e.target.value)
+											}
 											style={{
 												padding: "0.375rem",
 												border: "1px solid var(--border)",
@@ -361,7 +402,9 @@ const QueryBuilderDialog = ({ isOpen, onClose, connection }) => {
 
 										<select
 											value={condition.operator}
-											onChange={(e) => updateCondition(index, "operator", e.target.value)}
+											onChange={(e) =>
+												updateCondition(index, "operator", e.target.value)
+											}
 											style={{
 												padding: "0.375rem",
 												border: "1px solid var(--border)",
@@ -381,9 +424,14 @@ const QueryBuilderDialog = ({ isOpen, onClose, connection }) => {
 										<input
 											type="text"
 											value={condition.value}
-											onChange={(e) => updateCondition(index, "value", e.target.value)}
+											onChange={(e) =>
+												updateCondition(index, "value", e.target.value)
+											}
 											placeholder="Value"
-											disabled={condition.operator === "IS NULL" || condition.operator === "IS NOT NULL"}
+											disabled={
+												condition.operator === "IS NULL" ||
+												condition.operator === "IS NOT NULL"
+											}
 											style={{
 												padding: "0.375rem",
 												border: "1px solid var(--border)",

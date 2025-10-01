@@ -17,10 +17,16 @@ const Sidebar = ({ connection, onTableClick }) => {
 	const loadDatabases = async () => {
 		try {
 			setLoading(true);
-			const result = await invoke("get_databases", {
-				connectionString: connection.connectionString,
+			const result = await invoke("execute_sql", {
+				request: {
+					connection_string: connection.connectionString,
+					sql: "SELECT datname FROM pg_database WHERE datistemplate = false ORDER BY datname",
+				},
 			});
-			setDatabases(result);
+			if (result.success && result.data) {
+				const databases = result.data.map((row) => Object.values(row)[0]);
+				setDatabases(databases);
+			}
 		} catch (error) {
 			console.error("Failed to load databases:", error);
 		} finally {
@@ -31,11 +37,16 @@ const Sidebar = ({ connection, onTableClick }) => {
 	const loadTables = async () => {
 		try {
 			setLoading(true);
-			const result = await invoke("get_tables", {
-				connectionString: connection.connectionString,
-				schema: "public",
+			const result = await invoke("execute_sql", {
+				request: {
+					connection_string: connection.connectionString,
+					sql: "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename",
+				},
 			});
-			setTables(result);
+			if (result.success && result.data) {
+				const tables = result.data.map((row) => Object.values(row)[0]);
+				setTables(tables);
+			}
 		} catch (error) {
 			console.error("Failed to load tables:", error);
 		} finally {

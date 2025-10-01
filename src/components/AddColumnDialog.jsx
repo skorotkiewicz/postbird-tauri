@@ -49,21 +49,44 @@ const AddColumnDialog = ({
 		setError("");
 
 		try {
-			const result = await invoke("add_column", {
+			// Build ALTER TABLE ADD COLUMN SQL
+			let sql = `ALTER TABLE "${tableName}" ADD COLUMN "${column.name.trim()}" ${column.data_type}`;
+
+			if (!column.is_nullable) {
+				sql += " NOT NULL";
+			}
+
+			if (column.default_value && column.default_value.trim()) {
+				sql += ` DEFAULT ${column.default_value.trim()}`;
+			}
+
+			const result = await invoke("execute_sql", {
 				request: {
 					connection_string: connection.connectionString,
-					table_name: tableName,
-					column: {
-						name: column.name.trim(),
-						data_type: column.data_type,
-						is_nullable: column.is_nullable,
-						default_value: column.default_value.trim() || null,
-						is_primary_key: column.is_primary_key,
-					},
+					sql: sql,
 				},
 			});
 
 			if (result.success) {
+				// If it's a primary key, add the constraint separately
+				if (column.is_primary_key) {
+					const pkSql = `ALTER TABLE "${tableName}" ADD PRIMARY KEY ("${column.name.trim()}")`;
+
+					const pkResult = await invoke("execute_sql", {
+						request: {
+							connection_string: connection.connectionString,
+							sql: pkSql,
+						},
+					});
+
+					if (!pkResult.success) {
+						setError(
+							`Column added but failed to add primary key constraint: ${pkResult.error}`,
+						);
+						return;
+					}
+				}
+
 				onSuccess?.();
 				handleClose();
 			} else {

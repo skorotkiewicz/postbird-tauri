@@ -16,11 +16,12 @@ const DropIndexDialog = ({
 		setError("");
 
 		try {
-			const result = await invoke("drop_index", {
+			const sql = `DROP INDEX "${indexName}"`;
+
+			const result = await invoke("execute_sql", {
 				request: {
 					connection_string: connection.connectionString,
-					index_name: indexName,
-					table_name: "", // Not needed for DROP INDEX
+					sql: sql,
 				},
 			});
 

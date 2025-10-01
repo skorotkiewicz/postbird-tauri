@@ -26,11 +26,17 @@ const CreateIndexDialog = ({
 
 	const loadTableColumns = async () => {
 		try {
-			const columns = await invoke("get_table_columns", {
-				connection_string: connection.connectionString,
-				table_name: tableName,
+			const result = await invoke("execute_sql", {
+				request: {
+					connection_string: connection.connectionString,
+					sql: `SELECT column_name FROM information_schema.columns WHERE table_name = '${tableName}' AND table_schema = 'public' ORDER BY ordinal_position`,
+				},
 			});
-			setAvailableColumns(columns);
+
+			if (result.success && result.data) {
+				const columns = result.data.map((row) => row.column_name);
+				setAvailableColumns(columns);
+			}
 		} catch (err) {
 			setError(err.message || "Failed to load table columns");
 		}
@@ -59,14 +65,14 @@ const CreateIndexDialog = ({
 		setError("");
 
 		try {
-			const result = await invoke("create_index", {
+			const uniqueClause = isUnique ? "UNIQUE " : "";
+			const columnsStr = selectedColumns.map((col) => `"${col}"`).join(", ");
+			const sql = `CREATE ${uniqueClause}INDEX "${indexName.trim()}" ON "${tableName}" USING ${indexType} (${columnsStr})`;
+
+			const result = await invoke("execute_sql", {
 				request: {
 					connection_string: connection.connectionString,
-					index_name: indexName.trim(),
-					table_name: tableName,
-					columns: selectedColumns,
-					index_type: indexType,
-					is_unique: isUnique,
+					sql: sql,
 				},
 			});
 

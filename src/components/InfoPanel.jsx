@@ -19,12 +19,51 @@ const InfoPanel = ({ connection, tableName }) => {
 		setError("");
 
 		try {
-			const result = await invoke("get_table_info", {
-				connectionString: connection.connectionString,
-				tableName: tableName,
+			const result = await invoke("execute_sql", {
+				request: {
+					connection_string: connection.connectionString,
+					sql: `SELECT 
+						'${tableName}' as table_name,
+						'TABLE' as table_type,
+						COALESCE(n_tup_ins - n_tup_del, 0) as row_count,
+						pg_size_pretty(pg_total_relation_size('${tableName}')) as table_size
+					FROM pg_stat_user_tables 
+					WHERE relname = '${tableName}'`,
+				},
 			});
 
-			setInfo(result);
+			if (result.success && result.data && result.data.length > 0) {
+				const row = result.data[0];
+				const info = {
+					table_name: row.table_name,
+					table_type: row.table_type,
+					row_count: parseInt(row.row_count) || 0,
+					size_bytes: null, // Not available in this query
+					description: null,
+					table_size: row.table_size,
+				};
+				setInfo(info);
+			} else {
+				// Fallback if pg_stat_user_tables doesn't have the table
+				const countResult = await invoke("execute_sql", {
+					request: {
+						connection_string: connection.connectionString,
+						sql: `SELECT COUNT(*) as row_count FROM "${tableName}"`,
+					},
+				});
+
+				if (countResult.success && countResult.data && countResult.data.length > 0) {
+					const info = {
+						table_name: tableName,
+						table_type: "TABLE",
+						row_count: parseInt(countResult.data[0].row_count) || 0,
+						size_bytes: null,
+						description: null,
+						table_size: "Unknown",
+					};
+					setInfo(info);
+				}
+			}
 		} catch (err) {
 			setError(err.message || "Failed to load table info");
 		} finally {

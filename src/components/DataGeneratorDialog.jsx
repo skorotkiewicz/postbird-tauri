@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useState, useEffect } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 
 const DataGeneratorDialog = ({ isOpen, onClose, connection }) => {
 	const [tableName, setTableName] = useState("");
@@ -34,10 +34,17 @@ const DataGeneratorDialog = ({ isOpen, onClose, connection }) => {
 
 	const loadTables = async () => {
 		try {
-			const tables = await invoke("get_tables", {
-				connection_string: connection.connectionString,
+			const result = await invoke("execute_sql", {
+				request: {
+					connection_string: connection.connectionString,
+					sql: "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename",
+				},
 			});
-			setAvailableTables(tables);
+
+			if (result.success && result.data) {
+				const tables = result.data.map((row) => Object.values(row)[0]);
+				setAvailableTables(tables);
+			}
 		} catch (err) {
 			setError(err.message || "Failed to load tables");
 		}
@@ -45,22 +52,28 @@ const DataGeneratorDialog = ({ isOpen, onClose, connection }) => {
 
 	const loadTableColumns = async () => {
 		try {
-			const columns = await invoke("get_table_columns", {
-				connection_string: connection.connectionString,
-				table_name: tableName,
+			const result = await invoke("execute_sql", {
+				request: {
+					connection_string: connection.connectionString,
+					sql: `SELECT column_name FROM information_schema.columns WHERE table_name = '${tableName}' AND table_schema = 'public' ORDER BY ordinal_position`,
+				},
 			});
-			setAvailableColumns(columns);
-			
-			// Initialize column data
-			const initialColumnData = columns.map(col => ({
-				column_name: col,
-				data_type: "VARCHAR",
-				generator_type: "random_string",
-				min_value: "",
-				max_value: "10",
-				pattern: "",
-			}));
-			setColumnData(initialColumnData);
+
+			if (result.success && result.data) {
+				const columns = result.data.map((row) => row.column_name);
+				setAvailableColumns(columns);
+
+				// Initialize column data
+				const initialColumnData = columns.map((col) => ({
+					column_name: col,
+					data_type: "VARCHAR",
+					generator_type: "random_string",
+					min_value: "",
+					max_value: "10",
+					pattern: "",
+				}));
+				setColumnData(initialColumnData);
+			}
 		} catch (err) {
 			setError(err.message || "Failed to load table columns");
 		}
@@ -94,7 +107,14 @@ const DataGeneratorDialog = ({ isOpen, onClose, connection }) => {
 					connection_string: connection.connectionString,
 					table_name: tableName,
 					row_count: rowCount,
-					column_data: columnData,
+					column_data: columnData.map((col) => ({
+						column_name: col.column_name,
+						data_type: col.data_type,
+						generator_type: col.generator_type,
+						min_value: col.min_value || null,
+						max_value: col.max_value || null,
+						pattern: col.pattern || null,
+					})),
 				},
 			});
 
@@ -195,7 +215,14 @@ const DataGeneratorDialog = ({ isOpen, onClose, connection }) => {
 					</div>
 				)}
 
-				<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem", marginBottom: "1rem" }}>
+				<div
+					style={{
+						display: "grid",
+						gridTemplateColumns: "1fr 1fr",
+						gap: "1rem",
+						marginBottom: "1rem",
+					}}
+				>
 					{/* Left Column - Configuration */}
 					<div>
 						{/* Table Selection */}
@@ -290,8 +317,12 @@ const DataGeneratorDialog = ({ isOpen, onClose, connection }) => {
 											key={col.column_name}
 											style={{
 												padding: "0.75rem",
-												borderBottom: index < columnData.length - 1 ? "1px solid var(--border)" : "none",
-												marginBottom: index < columnData.length - 1 ? "0.5rem" : "0",
+												borderBottom:
+													index < columnData.length - 1
+														? "1px solid var(--border)"
+														: "none",
+												marginBottom:
+													index < columnData.length - 1 ? "0.5rem" : "0",
 											}}
 										>
 											<div
@@ -327,7 +358,13 @@ const DataGeneratorDialog = ({ isOpen, onClose, connection }) => {
 													<select
 														id={`gen-type-${index}`}
 														value={col.generator_type}
-														onChange={(e) => updateColumnData(index, "generator_type", e.target.value)}
+														onChange={(e) =>
+															updateColumnData(
+																index,
+																"generator_type",
+																e.target.value,
+															)
+														}
 														style={{
 															width: "100%",
 															padding: "0.375rem",
@@ -363,7 +400,13 @@ const DataGeneratorDialog = ({ isOpen, onClose, connection }) => {
 															id={`max-length-${index}`}
 															type="number"
 															value={col.max_value || ""}
-															onChange={(e) => updateColumnData(index, "max_value", e.target.value)}
+															onChange={(e) =>
+																updateColumnData(
+																	index,
+																	"max_value",
+																	e.target.value,
+																)
+															}
 															placeholder="10"
 															style={{
 																width: "100%",
@@ -396,7 +439,13 @@ const DataGeneratorDialog = ({ isOpen, onClose, connection }) => {
 																id={`min-value-${index}`}
 																type="number"
 																value={col.min_value || ""}
-																onChange={(e) => updateColumnData(index, "min_value", e.target.value)}
+																onChange={(e) =>
+																	updateColumnData(
+																		index,
+																		"min_value",
+																		e.target.value,
+																	)
+																}
 																placeholder="1"
 																style={{
 																	width: "100%",
@@ -425,7 +474,13 @@ const DataGeneratorDialog = ({ isOpen, onClose, connection }) => {
 																id={`max-value-${index}`}
 																type="number"
 																value={col.max_value || ""}
-																onChange={(e) => updateColumnData(index, "max_value", e.target.value)}
+																onChange={(e) =>
+																	updateColumnData(
+																		index,
+																		"max_value",
+																		e.target.value,
+																	)
+																}
 																placeholder="100"
 																style={{
 																	width: "100%",
@@ -531,6 +586,37 @@ const DataGeneratorDialog = ({ isOpen, onClose, connection }) => {
 			</div>
 		</div>
 	);
+};
+
+// Helper functions for data generation
+const generateRandomString = (length) => {
+	const chars =
+		"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+	let result = "";
+	for (let i = 0; i < length; i++) {
+		result += chars.charAt(Math.floor(Math.random() * chars.length));
+	}
+	return result;
+};
+
+const generateRandomNumber = (min, max) => {
+	return Math.floor(Math.random() * (max - min + 1)) + min;
+};
+
+const generateRandomDate = () => {
+	const start = new Date(2020, 0, 1);
+	const end = new Date();
+	const randomTime =
+		start.getTime() + Math.random() * (end.getTime() - start.getTime());
+	return new Date(randomTime).toISOString().split("T")[0];
+};
+
+const generateUUID = () => {
+	return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+		const r = (Math.random() * 16) | 0;
+		const v = c == "x" ? r : (r & 0x3) | 0x8;
+		return v.toString(16);
+	});
 };
 
 export default DataGeneratorDialog;

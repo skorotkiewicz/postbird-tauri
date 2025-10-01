@@ -15,11 +15,24 @@ const UsersPanel = ({ connection }) => {
 		setError("");
 
 		try {
-			const result = await invoke("get_users", {
-				connectionString: connection.connectionString,
+			const result = await invoke("execute_sql", {
+				request: {
+					connection_string: connection.connectionString,
+					sql: "SELECT rolname as username, rolsuper as is_superuser, rolcreatedb as can_create_db, rolcreaterole as can_create_role, rolcanlogin as can_login, rolvaliduntil::text as valid_until FROM pg_roles ORDER BY rolname",
+				},
 			});
 
-			setUsers(result);
+			if (result.success && result.data) {
+				const users = result.data.map((row) => ({
+					username: row.username,
+					is_superuser: row.is_superuser === "true",
+					can_create_db: row.can_create_db === "true",
+					can_create_role: row.can_create_role === "true",
+					can_login: row.can_login === "true",
+					valid_until: row.valid_until,
+				}));
+				setUsers(users);
+			}
 		} catch (err) {
 			setError(err.message || "Failed to load users");
 		} finally {

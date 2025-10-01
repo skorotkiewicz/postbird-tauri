@@ -19,12 +19,66 @@ const StructurePanel = ({ connection, tableName }) => {
 		setError("");
 
 		try {
-			const result = await invoke("get_table_structure", {
-				connectionString: connection.connectionString,
-				tableName: tableName,
+			// Get columns
+			const columnsResult = await invoke("execute_sql", {
+				request: {
+					connection_string: connection.connectionString,
+					sql: `SELECT column_name, data_type, character_maximum_length, column_default, is_nullable, ordinal_position FROM information_schema.columns WHERE table_name = '${tableName}' AND table_schema = 'public' ORDER BY ordinal_position`,
+				},
 			});
 
-			setStructure(result);
+			// Get indexes
+			const indexesResult = await invoke("execute_sql", {
+				request: {
+					connection_string: connection.connectionString,
+					sql: `SELECT idx.relname as index_name, i.indisprimary as is_primary, i.indisunique as is_unique, i.indisvalid as is_valid, pg_get_indexdef(i.indexrelid) as index_def FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid JOIN pg_class idx ON idx.oid = i.indexrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relname = '${tableName}' AND n.nspname = 'public'`,
+				},
+			});
+
+			// Get constraints
+			const constraintsResult = await invoke("execute_sql", {
+				request: {
+					connection_string: connection.connectionString,
+					sql: `SELECT tc.constraint_name, tc.constraint_type, pg_get_constraintdef(cc.oid) as source FROM information_schema.table_constraints tc JOIN pg_constraint cc ON tc.constraint_name = cc.conname WHERE tc.table_name = '${tableName}' AND tc.table_schema = 'public'`,
+				},
+			});
+
+			if (
+				columnsResult.success &&
+				indexesResult.success &&
+				constraintsResult.success
+			) {
+				const structure = {
+					columns:
+						columnsResult.data?.map((row) => ({
+							column_name: row.column_name,
+							data_type: row.data_type,
+							character_maximum_length: row.character_maximum_length,
+							column_default: row.column_default,
+							is_primary_key: false, // Simplified for now
+							is_nullable: row.is_nullable === "YES",
+							ordinal_position: parseInt(row.ordinal_position),
+						})) || [],
+					indexes:
+						indexesResult.data?.map((row) => ({
+							index_name: row.index_name,
+							is_primary: row.is_primary === "true",
+							is_unique: row.is_unique === "true",
+							is_valid: row.is_valid === "true",
+							columns: [], // Simplified for now
+							index_type: "btree",
+						})) || [],
+					constraints:
+						constraintsResult.data?.map((row) => ({
+							constraint_name: row.constraint_name,
+							constraint_type: row.constraint_type,
+							source: row.source,
+						})) || [],
+				};
+				setStructure(structure);
+			} else {
+				setError("Failed to load table structure");
+			}
 		} catch (err) {
 			setError(err.message || "Failed to load table structure");
 		} finally {

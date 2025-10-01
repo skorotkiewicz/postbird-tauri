@@ -16,11 +16,23 @@ const ProceduresPanel = ({ connection }) => {
 		setError("");
 
 		try {
-			const result = await invoke("get_procedures", {
-				connectionString: connection.connectionString,
+			const result = await invoke("execute_sql", {
+				request: {
+					connection_string: connection.connectionString,
+					sql: "SELECT p.proname as name, pg_get_function_result(p.oid) as return_type, pg_get_function_arguments(p.oid) as arguments, l.lanname as language, pg_get_functiondef(p.oid) as source FROM pg_proc p JOIN pg_language l ON p.prolang = l.oid WHERE p.prokind = 'f' ORDER BY p.proname",
+				},
 			});
 
-			setProcedures(result);
+			if (result.success && result.data) {
+				const procedures = result.data.map((row) => ({
+					name: row.name,
+					return_type: row.return_type,
+					arguments: row.arguments,
+					language: row.language,
+					source: row.source,
+				}));
+				setProcedures(procedures);
+			}
 		} catch (err) {
 			setError(err.message || "Failed to load procedures");
 		} finally {

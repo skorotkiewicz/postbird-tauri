@@ -25,14 +25,14 @@ const EditValueDialog = ({
 		setError("");
 
 		try {
-			const result = await invoke("update_value", {
+			const sql = isNull
+				? `UPDATE "${tableName}" SET "${fieldName}" = NULL WHERE ctid = '${ctid}'`
+				: `UPDATE "${tableName}" SET "${fieldName}" = '${editValue.replace(/'/g, "''")}' WHERE ctid = '${ctid}'`;
+
+			const result = await invoke("execute_sql", {
 				request: {
 					connection_string: connectionString,
-					table_name: tableName,
-					ctid: ctid,
-					field_name: fieldName,
-					value: isNull ? null : editValue,
-					is_null: isNull,
+					sql: sql,
 				},
 			});
 

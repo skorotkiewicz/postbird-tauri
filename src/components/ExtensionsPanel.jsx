@@ -15,11 +15,22 @@ const ExtensionsPanel = ({ connection }) => {
 		setError("");
 
 		try {
-			const result = await invoke("get_extensions", {
-				connectionString: connection.connectionString,
+			const result = await invoke("execute_sql", {
+				request: {
+					connection_string: connection.connectionString,
+					sql: "SELECT e.extname as name, e.extversion as version, obj_description(e.oid, 'pg_extension') as description, true as installed FROM pg_extension e ORDER BY e.extname",
+				},
 			});
 
-			setExtensions(result);
+			if (result.success && result.data) {
+				const extensions = result.data.map((row) => ({
+					name: row.name,
+					version: row.version,
+					description: row.description,
+					installed: row.installed === "true",
+				}));
+				setExtensions(extensions);
+			}
 		} catch (err) {
 			setError(err.message || "Failed to load extensions");
 		} finally {

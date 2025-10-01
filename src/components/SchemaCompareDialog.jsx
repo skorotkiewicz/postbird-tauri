@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useState, useEffect } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 
 const SchemaCompareDialog = ({ isOpen, onClose, connection }) => {
 	const [sourceSchema, setSourceSchema] = useState("");
@@ -17,13 +17,15 @@ const SchemaCompareDialog = ({ isOpen, onClose, connection }) => {
 
 	const loadSchemas = async () => {
 		try {
-			const schemas = await invoke("execute_query", {
-				connection_string: connection.connectionString,
-				query: "SELECT schema_name FROM information_schema.schemata WHERE schema_name NOT IN ('information_schema', 'pg_catalog', 'pg_toast') ORDER BY schema_name",
+			const result = await invoke("execute_sql", {
+				request: {
+					connection_string: connection.connectionString,
+					sql: "SELECT schema_name FROM information_schema.schemata WHERE schema_name NOT IN ('information_schema', 'pg_catalog', 'pg_toast') ORDER BY schema_name",
+				},
 			});
 
-			if (schemas.success && schemas.data && schemas.data.rows) {
-				const schemaNames = schemas.data.rows.map(row => Object.values(row)[0]);
+			if (result.success && result.data) {
+				const schemaNames = result.data.map((row) => Object.values(row)[0]);
 				setAvailableSchemas(schemaNames);
 			}
 		} catch (err) {
@@ -150,7 +152,14 @@ const SchemaCompareDialog = ({ isOpen, onClose, connection }) => {
 					</div>
 				)}
 
-				<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem", marginBottom: "1rem" }}>
+				<div
+					style={{
+						display: "grid",
+						gridTemplateColumns: "1fr 1fr",
+						gap: "1rem",
+						marginBottom: "1rem",
+					}}
+				>
 					{/* Left Column - Configuration */}
 					<div>
 						{/* Source Schema */}
@@ -256,7 +265,8 @@ const SchemaCompareDialog = ({ isOpen, onClose, connection }) => {
 							}}
 						>
 							<p style={{ margin: 0, marginBottom: "0.5rem" }}>
-								<strong>Schema Compare</strong> compares the structure of two schemas and shows:
+								<strong>Schema Compare</strong> compares the structure of two
+								schemas and shows:
 							</p>
 							<ul style={{ margin: 0, paddingLeft: "1rem" }}>
 								<li>Tables present in both schemas</li>

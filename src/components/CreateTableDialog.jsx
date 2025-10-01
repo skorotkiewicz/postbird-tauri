@@ -77,17 +77,42 @@ const CreateTableDialog = ({ isOpen, onClose, connection, onSuccess }) => {
 		setError("");
 
 		try {
-			const result = await invoke("create_table", {
+			// Build CREATE TABLE SQL
+			let sql = `CREATE TABLE "${tableName.trim()}" (\n`;
+
+			const columnDefinitions = [];
+			const primaryKeys = [];
+
+			validColumns.forEach((col) => {
+				let colDef = `"${col.name.trim()}" ${col.data_type}`;
+
+				if (!col.is_nullable) {
+					colDef += " NOT NULL";
+				}
+
+				if (col.default_value && col.default_value.trim()) {
+					colDef += ` DEFAULT ${col.default_value.trim()}`;
+				}
+
+				columnDefinitions.push(colDef);
+
+				if (col.is_primary_key) {
+					primaryKeys.push(`"${col.name.trim()}"`);
+				}
+			});
+
+			sql += columnDefinitions.join(",\n");
+
+			if (primaryKeys.length > 0) {
+				sql += `,\nPRIMARY KEY (${primaryKeys.join(", ")})`;
+			}
+
+			sql += "\n);";
+
+			const result = await invoke("execute_sql", {
 				request: {
 					connection_string: connection.connectionString,
-					table_name: tableName.trim(),
-					columns: validColumns.map((col) => ({
-						name: col.name.trim(),
-						data_type: col.data_type,
-						is_nullable: col.is_nullable,
-						default_value: col.default_value.trim() || null,
-						is_primary_key: col.is_primary_key,
-					})),
+					sql: sql,
 				},
 			});
 

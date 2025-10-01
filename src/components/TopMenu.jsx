@@ -14,6 +14,9 @@ const TopMenu = ({
 	onQueryBuilder,
 	onDataGenerator,
 	onSchemaCompare,
+	onUniversalQuery,
+	onCreateDatabase,
+	onDropDatabase,
 }) => {
 	const [activeMenu, setActiveMenu] = useState(null);
 
@@ -148,16 +151,10 @@ const TopMenu = ({
 					Database
 				</button>
 				<MenuDropdown isOpen={activeMenu === "database"}>
-					<MenuItem
-						onClick={() =>
-							handleMenuAction(() => console.log("Create Database"))
-						}
-					>
+					<MenuItem onClick={() => handleMenuAction(onCreateDatabase)}>
 						Create Database
 					</MenuItem>
-					<MenuItem
-						onClick={() => handleMenuAction(() => console.log("Drop Database"))}
-					>
+					<MenuItem onClick={() => handleMenuAction(onDropDatabase)}>
 						Drop Database
 					</MenuItem>
 					<MenuItem onClick={() => handleMenuAction(onCreateTable)}>
@@ -209,6 +206,9 @@ const TopMenu = ({
 					Tools
 				</button>
 				<MenuDropdown isOpen={activeMenu === "tools"}>
+					<MenuItem onClick={() => handleMenuAction(onUniversalQuery)}>
+						Universal SQL Query
+					</MenuItem>
 					<MenuItem onClick={() => handleMenuAction(onQueryBuilder)}>
 						Query Builder
 					</MenuItem>

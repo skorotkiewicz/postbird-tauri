@@ -29,16 +29,37 @@ const CreateUserDialog = ({ isOpen, onClose, connection, onSuccess }) => {
 		setError("");
 
 		try {
-			const result = await invoke("create_user", {
+			// Build CREATE ROLE SQL
+			let sql = `CREATE ROLE "${user.username.trim()}"`;
+
+			if (user.password && user.password.trim()) {
+				sql += ` WITH LOGIN PASSWORD '${user.password}'`;
+			} else if (user.can_login) {
+				sql += ` WITH LOGIN`;
+			} else {
+				sql += ` WITH NOLOGIN`;
+			}
+
+			if (user.is_superuser) {
+				sql += ` SUPERUSER`;
+			}
+
+			if (user.can_create_db) {
+				sql += ` CREATEDB`;
+			}
+
+			if (user.can_create_role) {
+				sql += ` CREATEROLE`;
+			}
+
+			if (user.valid_until && user.valid_until.trim()) {
+				sql += ` VALID UNTIL '${user.valid_until.trim()}'`;
+			}
+
+			const result = await invoke("execute_sql", {
 				request: {
 					connection_string: connection.connectionString,
-					username: user.username.trim(),
-					password: user.password,
-					is_superuser: user.is_superuser,
-					can_create_db: user.can_create_db,
-					can_create_role: user.can_create_role,
-					can_login: user.can_login,
-					valid_until: user.valid_until.trim() || null,
+					sql: sql,
 				},
 			});
 

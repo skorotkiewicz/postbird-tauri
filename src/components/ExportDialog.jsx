@@ -16,22 +16,103 @@ const ExportDialog = ({ isOpen, onClose, connection }) => {
 		setExportContent("");
 
 		try {
-			const result = await invoke("export_database", {
-				request: {
-					connection_string: connection.connectionString,
-					database_name: connection.database,
-					export_data: exportData,
-					export_structure: exportStructure,
-					export_owners: exportOwners,
-				},
-			});
+			// Generate export SQL manually
+			let exportContent = `-- PostgreSQL database export\n`;
+			exportContent += `-- Database: ${connection.database}\n`;
+			exportContent += `-- Generated: ${new Date().toISOString()}\n\n`;
 
-			if (result.success) {
-				setExportContent(result.message || "");
-				setShowContent(true);
-			} else {
-				setError(result.error || "Export failed");
+			if (exportStructure) {
+				// Get tables
+				const tablesResult = await invoke("execute_sql", {
+					request: {
+						connection_string: connection.connectionString,
+						sql: "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY table_name",
+					},
+				});
+
+				if (tablesResult.success && tablesResult.data) {
+					for (const tableRow of tablesResult.data) {
+						const tableName = tableRow.table_name;
+
+						// Get table structure
+						const structureResult = await invoke("execute_sql", {
+							request: {
+								connection_string: connection.connectionString,
+								sql: `SELECT 
+									'CREATE TABLE "' || table_name || '" (' || 
+									string_agg(
+										'"' || column_name || '" ' || 
+										CASE 
+											WHEN data_type = 'character varying' THEN 'VARCHAR(' || COALESCE(character_maximum_length::text, '') || ')'
+											WHEN data_type = 'character' THEN 'CHAR(' || COALESCE(character_maximum_length::text, '') || ')'
+											WHEN data_type = 'numeric' THEN 'NUMERIC(' || COALESCE(numeric_precision::text, '') || ',' || COALESCE(numeric_scale::text, '') || ')'
+											ELSE UPPER(data_type)
+										END ||
+										CASE WHEN is_nullable = 'NO' THEN ' NOT NULL' ELSE '' END ||
+										CASE WHEN column_default IS NOT NULL THEN ' DEFAULT ' || column_default ELSE '' END,
+										', '
+									) || ');' as create_statement
+								FROM information_schema.columns 
+								WHERE table_name = '${tableName}' AND table_schema = 'public'
+								GROUP BY table_name`,
+							},
+						});
+
+						if (
+							structureResult.success &&
+							structureResult.data &&
+							structureResult.data.length > 0
+						) {
+							exportContent += `${structureResult.data[0].create_statement}\n\n`;
+						}
+					}
+				}
 			}
+
+			if (exportData) {
+				// Get tables for data export
+				const tablesResult = await invoke("execute_sql", {
+					request: {
+						connection_string: connection.connectionString,
+						sql: "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY table_name",
+					},
+				});
+
+				if (tablesResult.success && tablesResult.data) {
+					for (const tableRow of tablesResult.data) {
+						const tableName = tableRow.table_name;
+
+						// Get data
+						const dataResult = await invoke("execute_sql", {
+							request: {
+								connection_string: connection.connectionString,
+								sql: `SELECT * FROM "${tableName}"`,
+							},
+						});
+
+						if (
+							dataResult.success &&
+							dataResult.data &&
+							dataResult.data.length > 0
+						) {
+							exportContent += `-- Data for table: ${tableName}\n`;
+
+							dataResult.data.forEach((row) => {
+								const values = Object.values(row).map((value) =>
+									value === null
+										? "NULL"
+										: `'${String(value).replace(/'/g, "''")}'`,
+								);
+								exportContent += `INSERT INTO "${tableName}" VALUES (${values.join(", ")});\n`;
+							});
+							exportContent += "\n";
+						}
+					}
+				}
+			}
+
+			setExportContent(exportContent);
+			setShowContent(true);
 		} catch (err) {
 			setError(err.message || "Export failed");
 		} finally {

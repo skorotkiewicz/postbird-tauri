@@ -67,11 +67,12 @@ const DatabaseScreen = ({ connection }) => {
 		if (!confirm("Are you sure you want to delete this row?")) return;
 
 		try {
-			const result = await invoke("delete_row", {
+			const sql = `DELETE FROM "${tableName}" WHERE ctid = '${row.ctid}'`;
+
+			const result = await invoke("execute_sql", {
 				request: {
 					connection_string: connection.connectionString,
-					table_name: tableName,
-					ctid: row.ctid,
+					sql: sql,
 				},
 			});
 
@@ -125,13 +126,37 @@ const DatabaseScreen = ({ connection }) => {
 		setResults(null);
 
 		try {
-			const result = await invoke("execute_query", {
-				connectionString: connection.connectionString,
-				query: queryText.trim(),
+			const result = await invoke("execute_sql", {
+				request: {
+					connection_string: connection.connectionString,
+					sql: queryText.trim(),
+				},
 			});
 
 			if (result.success) {
-				setResults(result.data);
+				// Convert the new format to the old format for compatibility
+				if (result.data) {
+					const convertedResult = {
+						row_count: result.data.length,
+						fields:
+							result.data.length > 0
+								? Object.keys(result.data[0]).map((name) => ({
+										name,
+										data_type: "unknown",
+									}))
+								: [],
+						rows: result.data,
+					};
+					setResults(convertedResult);
+				} else {
+					// For non-SELECT queries, show the message
+					setResults({
+						row_count: result.row_count || 0,
+						fields: [],
+						rows: [],
+						message: result.message,
+					});
+				}
 			} else {
 				setError(result.error || "Query execution failed");
 			}

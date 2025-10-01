@@ -24,16 +24,49 @@ const AlterUserDialog = ({
 		setError("");
 
 		try {
-			const result = await invoke("alter_user", {
+			// Build ALTER ROLE SQL
+			let sql = `ALTER ROLE "${userInfo.username}"`;
+			const clauses = [];
+
+			if (user.new_password && user.new_password.trim()) {
+				clauses.push(`PASSWORD '${user.new_password.trim()}'`);
+			}
+
+			if (user.is_superuser !== undefined) {
+				clauses.push(user.is_superuser ? "SUPERUSER" : "NOSUPERUSER");
+			}
+
+			if (user.can_create_db !== undefined) {
+				clauses.push(user.can_create_db ? "CREATEDB" : "NOCREATEDB");
+			}
+
+			if (user.can_create_role !== undefined) {
+				clauses.push(user.can_create_role ? "CREATEROLE" : "NOCREATEROLE");
+			}
+
+			if (user.can_login !== undefined) {
+				clauses.push(user.can_login ? "LOGIN" : "NOLOGIN");
+			}
+
+			if (user.valid_until !== undefined) {
+				if (user.valid_until && user.valid_until.trim()) {
+					clauses.push(`VALID UNTIL '${user.valid_until.trim()}'`);
+				} else {
+					clauses.push("VALID UNTIL 'infinity'");
+				}
+			}
+
+			if (clauses.length === 0) {
+				setError("No changes specified");
+				return;
+			}
+
+			sql += ` WITH ${clauses.join(" ")}`;
+
+			const result = await invoke("execute_sql", {
 				request: {
 					connection_string: connection.connectionString,
-					username: userInfo.username,
-					new_password: user.new_password.trim() || null,
-					is_superuser: user.is_superuser,
-					can_create_db: user.can_create_db,
-					can_create_role: user.can_create_role,
-					can_login: user.can_login,
-					valid_until: user.valid_until.trim() || null,
+					sql: sql,
 				},
 			});
 

@@ -1,11 +1,13 @@
 import { useCallback, useState } from "preact/hooks";
 import ConnectionForm from "./components/ConnectionForm";
 import ConnectionManager from "./components/ConnectionManager";
+import CreateDatabaseDialog from "./components/CreateDatabaseDialog";
 import CreateIndexDialog from "./components/CreateIndexDialog";
 import CreateTableDialog from "./components/CreateTableDialog";
 import CreateUserDialog from "./components/CreateUserDialog";
 import DatabaseScreen from "./components/DatabaseScreen";
 import DataGeneratorDialog from "./components/DataGeneratorDialog";
+import DropDatabaseDialog from "./components/DropDatabaseDialog";
 import DropIndexDialog from "./components/DropIndexDialog";
 import DropTableDialog from "./components/DropTableDialog";
 import DropUserDialog from "./components/DropUserDialog";
@@ -15,6 +17,7 @@ import QueryBuilderDialog from "./components/QueryBuilderDialog";
 import SchemaCompareDialog from "./components/SchemaCompareDialog";
 import TabSystem from "./components/TabSystem";
 import TopMenu from "./components/TopMenu";
+import UniversalQueryDialog from "./components/UniversalQueryDialog";
 import "./styles/main.scss";
 
 function App() {
@@ -42,6 +45,12 @@ function App() {
 	const [showQueryBuilderDialog, setShowQueryBuilderDialog] = useState(false);
 	const [showDataGeneratorDialog, setShowDataGeneratorDialog] = useState(false);
 	const [showSchemaCompareDialog, setShowSchemaCompareDialog] = useState(false);
+	const [showUniversalQueryDialog, setShowUniversalQueryDialog] =
+		useState(false);
+	const [showCreateDatabaseDialog, setShowCreateDatabaseDialog] =
+		useState(false);
+	const [showDropDatabaseDialog, setShowDropDatabaseDialog] = useState(false);
+	const [dropDatabaseName, setDropDatabaseName] = useState("");
 
 	const handleTabChange = useCallback((index) => {
 		setActiveTab(index);
@@ -218,6 +227,37 @@ function App() {
 		}
 	};
 
+	const handleUniversalQuery = () => {
+		const currentTab = tabs[activeTab];
+		if (currentTab && currentTab.type === "database") {
+			setShowUniversalQueryDialog(true);
+		} else {
+			alert("Please connect to a database first");
+		}
+	};
+
+	const handleCreateDatabase = () => {
+		const currentTab = tabs[activeTab];
+		if (currentTab && currentTab.type === "database") {
+			setShowCreateDatabaseDialog(true);
+		} else {
+			alert("Please connect to a database first");
+		}
+	};
+
+	const handleDropDatabase = () => {
+		const currentTab = tabs[activeTab];
+		if (currentTab && currentTab.type === "database") {
+			const databaseName = prompt("Enter database name to drop:");
+			if (databaseName?.trim()) {
+				setDropDatabaseName(databaseName.trim());
+				setShowDropDatabaseDialog(true);
+			}
+		} else {
+			alert("Please connect to a database first");
+		}
+	};
+
 	const handleTableOperationSuccess = () => {
 		// Trigger refresh of the current database tab
 		const currentTab = tabs[activeTab];
@@ -275,6 +315,9 @@ function App() {
 				onQueryBuilder={handleQueryBuilder}
 				onDataGenerator={handleDataGenerator}
 				onSchemaCompare={handleSchemaCompare}
+				onUniversalQuery={handleUniversalQuery}
+				onCreateDatabase={handleCreateDatabase}
+				onDropDatabase={handleDropDatabase}
 			/>
 			<TabSystem
 				tabs={tabs}
@@ -372,6 +415,30 @@ function App() {
 					isOpen={showSchemaCompareDialog}
 					onClose={() => setShowSchemaCompareDialog(false)}
 					connection={tabs[activeTab]?.connection}
+					onSuccess={handleTableOperationSuccess}
+				/>
+			)}
+			{showUniversalQueryDialog && (
+				<UniversalQueryDialog
+					isOpen={showUniversalQueryDialog}
+					onClose={() => setShowUniversalQueryDialog(false)}
+					connection={tabs[activeTab]?.connection}
+				/>
+			)}
+			{showCreateDatabaseDialog && (
+				<CreateDatabaseDialog
+					isOpen={showCreateDatabaseDialog}
+					onClose={() => setShowCreateDatabaseDialog(false)}
+					connection={tabs[activeTab]?.connection}
+					onSuccess={handleTableOperationSuccess}
+				/>
+			)}
+			{showDropDatabaseDialog && (
+				<DropDatabaseDialog
+					isOpen={showDropDatabaseDialog}
+					onClose={() => setShowDropDatabaseDialog(false)}
+					connection={tabs[activeTab]?.connection}
+					databaseName={dropDatabaseName}
 					onSuccess={handleTableOperationSuccess}
 				/>
 			)}

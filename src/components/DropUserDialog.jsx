@@ -16,10 +16,12 @@ const DropUserDialog = ({
 		setError("");
 
 		try {
-			const result = await invoke("drop_user", {
+			const sql = `DROP ROLE "${username}"`;
+
+			const result = await invoke("execute_sql", {
 				request: {
 					connection_string: connection.connectionString,
-					username: username,
+					sql: sql,
 				},
 			});
 

@@ -29,18 +29,45 @@ const ImportDialog = ({ isOpen, onClose, connection }) => {
 		setSuccess("");
 
 		try {
-			const result = await invoke("import_sql", {
-				request: {
-					connection_string: connection.connectionString,
-					sql_content: sqlContent,
-				},
-			});
+			// Split SQL content into individual statements
+			const statements = sqlContent
+				.split(";")
+				.map((s) => s.trim())
+				.filter((s) => s.length > 0 && !s.startsWith("--"));
 
-			if (result.success) {
-				setSuccess(result.message || "Import completed successfully");
+			let executedCount = 0;
+			const errors = [];
+
+			for (const statement of statements) {
+				if (statement.trim().length === 0) continue;
+
+				try {
+					const result = await invoke("execute_sql", {
+						request: {
+							connection_string: connection.connectionString,
+							sql: statement,
+						},
+					});
+
+					if (result.success) {
+						executedCount++;
+					} else {
+						errors.push(
+							`Statement failed: ${statement} - Error: ${result.error}`,
+						);
+					}
+				} catch (err) {
+					errors.push(`Statement failed: ${statement} - Error: ${err.message}`);
+				}
+			}
+
+			if (errors.length === 0) {
+				setSuccess(`Successfully executed ${executedCount} SQL statements`);
 				setSqlContent("");
 			} else {
-				setError(result.error || "Import failed");
+				setError(
+					`Executed ${executedCount} statements, ${errors.length} failed. Errors: ${errors.join("\n")}`,
+				);
 			}
 		} catch (err) {
 			setError(err.message || "Import failed");
