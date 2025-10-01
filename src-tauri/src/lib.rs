@@ -164,6 +164,50 @@ struct FileOperationResult {
     message: Option<String>,
 }
 
+#[derive(Debug, Serialize, Deserialize)]
+struct CreateTableRequest {
+    connection_string: String,
+    table_name: String,
+    columns: Vec<ColumnDefinition>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct ColumnDefinition {
+    name: String,
+    data_type: String,
+    is_nullable: bool,
+    default_value: Option<String>,
+    is_primary_key: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct DropTableRequest {
+    connection_string: String,
+    table_name: String,
+    cascade: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct AddColumnRequest {
+    connection_string: String,
+    table_name: String,
+    column: ColumnDefinition,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct DropColumnRequest {
+    connection_string: String,
+    table_name: String,
+    column_name: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct TableOperationResult {
+    success: bool,
+    error: Option<String>,
+    message: Option<String>,
+}
+
 // Test database connection
 #[tauri::command]
 async fn test_connection(connection_string: String, _options: ConnectionOptions) -> ConnectionTestResult {
@@ -679,6 +723,185 @@ async fn get_procedures(connection_string: String) -> Result<Vec<ProcedureInfo>,
     }
 }
 
+// Create table
+#[tauri::command]
+async fn create_table(request: CreateTableRequest) -> TableOperationResult {
+    match PgPool::connect(&request.connection_string).await {
+        Ok(pool) => {
+            let mut create_sql = format!("CREATE TABLE \"{}\" (\n", request.table_name);
+            
+            let mut column_definitions = Vec::new();
+            let mut primary_keys = Vec::new();
+            
+            for column in &request.columns {
+                let mut col_def = format!("\"{}\" {}", column.name, column.data_type);
+                
+                if !column.is_nullable {
+                    col_def.push_str(" NOT NULL");
+                }
+                
+                if let Some(ref default) = column.default_value {
+                    col_def.push_str(&format!(" DEFAULT {}", default));
+                }
+                
+                column_definitions.push(col_def);
+                
+                if column.is_primary_key {
+                    primary_keys.push(format!("\"{}\"", column.name));
+                }
+            }
+            
+            create_sql.push_str(&column_definitions.join(",\n"));
+            
+            if !primary_keys.is_empty() {
+                create_sql.push_str(&format!(",\nPRIMARY KEY ({})", primary_keys.join(", ")));
+            }
+            
+            create_sql.push_str("\n);");
+            
+            match sqlx::query(&create_sql).execute(&pool).await {
+                Ok(_) => TableOperationResult {
+                    success: true,
+                    error: None,
+                    message: Some(format!("Table '{}' created successfully", request.table_name)),
+                },
+                Err(e) => TableOperationResult {
+                    success: false,
+                    error: Some(format!("Failed to create table: {}", e)),
+                    message: None,
+                },
+            }
+        }
+        Err(e) => TableOperationResult {
+            success: false,
+            error: Some(format!("Failed to connect to database: {}", e)),
+            message: None,
+        },
+    }
+}
+
+// Drop table
+#[tauri::command]
+async fn drop_table(request: DropTableRequest) -> TableOperationResult {
+    match PgPool::connect(&request.connection_string).await {
+        Ok(pool) => {
+            let cascade_clause = if request.cascade { " CASCADE" } else { "" };
+            let drop_sql = format!("DROP TABLE \"{}\"{}", request.table_name, cascade_clause);
+            
+            match sqlx::query(&drop_sql).execute(&pool).await {
+                Ok(_) => TableOperationResult {
+                    success: true,
+                    error: None,
+                    message: Some(format!("Table '{}' dropped successfully", request.table_name)),
+                },
+                Err(e) => TableOperationResult {
+                    success: false,
+                    error: Some(format!("Failed to drop table: {}", e)),
+                    message: None,
+                },
+            }
+        }
+        Err(e) => TableOperationResult {
+            success: false,
+            error: Some(format!("Failed to connect to database: {}", e)),
+            message: None,
+        },
+    }
+}
+
+// Add column to table
+#[tauri::command]
+async fn add_column(request: AddColumnRequest) -> TableOperationResult {
+    match PgPool::connect(&request.connection_string).await {
+        Ok(pool) => {
+            let mut alter_sql = format!(
+                "ALTER TABLE \"{}\" ADD COLUMN \"{}\" {}",
+                request.table_name, request.column.name, request.column.data_type
+            );
+            
+            if !request.column.is_nullable {
+                alter_sql.push_str(" NOT NULL");
+            }
+            
+            if let Some(ref default) = request.column.default_value {
+                alter_sql.push_str(&format!(" DEFAULT {}", default));
+            }
+            
+            match sqlx::query(&alter_sql).execute(&pool).await {
+                Ok(_) => {
+                    // If it's a primary key, add the constraint separately
+                    if request.column.is_primary_key {
+                        let pk_sql = format!(
+                            "ALTER TABLE \"{}\" ADD PRIMARY KEY (\"{}\")",
+                            request.table_name, request.column.name
+                        );
+                        
+                        match sqlx::query(&pk_sql).execute(&pool).await {
+                            Ok(_) => TableOperationResult {
+                                success: true,
+                                error: None,
+                                message: Some(format!("Column '{}' added successfully", request.column.name)),
+                            },
+                            Err(e) => TableOperationResult {
+                                success: false,
+                                error: Some(format!("Failed to add primary key constraint: {}", e)),
+                                message: None,
+                            },
+                        }
+                    } else {
+                        TableOperationResult {
+                            success: true,
+                            error: None,
+                            message: Some(format!("Column '{}' added successfully", request.column.name)),
+                        }
+                    }
+                }
+                Err(e) => TableOperationResult {
+                    success: false,
+                    error: Some(format!("Failed to add column: {}", e)),
+                    message: None,
+                },
+            }
+        }
+        Err(e) => TableOperationResult {
+            success: false,
+            error: Some(format!("Failed to connect to database: {}", e)),
+            message: None,
+        },
+    }
+}
+
+// Drop column from table
+#[tauri::command]
+async fn drop_column(request: DropColumnRequest) -> TableOperationResult {
+    match PgPool::connect(&request.connection_string).await {
+        Ok(pool) => {
+            let drop_sql = format!(
+                "ALTER TABLE \"{}\" DROP COLUMN \"{}\"",
+                request.table_name, request.column_name
+            );
+            
+            match sqlx::query(&drop_sql).execute(&pool).await {
+                Ok(_) => TableOperationResult {
+                    success: true,
+                    error: None,
+                    message: Some(format!("Column '{}' dropped successfully", request.column_name)),
+                },
+                Err(e) => TableOperationResult {
+                    success: false,
+                    error: Some(format!("Failed to drop column: {}", e)),
+                    message: None,
+                },
+            }
+        }
+        Err(e) => TableOperationResult {
+            success: false,
+            error: Some(format!("Failed to connect to database: {}", e)),
+            message: None,
+        },
+    }
+}
+
 // Export database to SQL
 #[tauri::command]
 async fn export_database(request: ExportRequest) -> FileOperationResult {
@@ -889,6 +1112,10 @@ pub fn run() {
             get_procedures,
             export_database,
             import_sql,
+            create_table,
+            drop_table,
+            add_column,
+            drop_column,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

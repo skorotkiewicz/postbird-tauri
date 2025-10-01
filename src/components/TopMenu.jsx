@@ -1,6 +1,13 @@
 import { useState } from "preact/hooks";
 
-const TopMenu = ({ onNewConnection, onReconnect, onImport, onExport }) => {
+const TopMenu = ({
+	onNewConnection,
+	onReconnect,
+	onImport,
+	onExport,
+	onCreateTable,
+	onDropTable,
+}) => {
 	const [activeMenu, setActiveMenu] = useState(null);
 
 	const handleMenuClick = (menuName) => {
@@ -146,10 +153,11 @@ const TopMenu = ({ onNewConnection, onReconnect, onImport, onExport }) => {
 					>
 						Drop Database
 					</MenuItem>
-					<MenuItem
-						onClick={() => handleMenuAction(() => console.log("Create Table"))}
-					>
+					<MenuItem onClick={() => handleMenuAction(onCreateTable)}>
 						Create Table
+					</MenuItem>
+					<MenuItem onClick={() => handleMenuAction(onDropTable)}>
+						Drop Table
 					</MenuItem>
 					<MenuItem
 						onClick={() => handleMenuAction(() => console.log("Refresh"))}

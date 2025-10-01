@@ -1,7 +1,9 @@
 import { useCallback, useState } from "preact/hooks";
 import ConnectionForm from "./components/ConnectionForm";
 import ConnectionManager from "./components/ConnectionManager";
+import CreateTableDialog from "./components/CreateTableDialog";
 import DatabaseScreen from "./components/DatabaseScreen";
+import DropTableDialog from "./components/DropTableDialog";
 import ExportDialog from "./components/ExportDialog";
 import ImportDialog from "./components/ImportDialog";
 import TabSystem from "./components/TabSystem";
@@ -20,6 +22,9 @@ function App() {
 	const [activeTab, setActiveTab] = useState(0);
 	const [showExportDialog, setShowExportDialog] = useState(false);
 	const [showImportDialog, setShowImportDialog] = useState(false);
+	const [showCreateTableDialog, setShowCreateTableDialog] = useState(false);
+	const [showDropTableDialog, setShowDropTableDialog] = useState(false);
+	const [dropTableName, setDropTableName] = useState("");
 
 	const handleTabChange = useCallback((index) => {
 		setActiveTab(index);
@@ -99,6 +104,40 @@ function App() {
 		}
 	};
 
+	const handleCreateTable = () => {
+		const currentTab = tabs[activeTab];
+		if (currentTab && currentTab.type === "database") {
+			setShowCreateTableDialog(true);
+		} else {
+			alert("Please connect to a database first");
+		}
+	};
+
+	const handleDropTable = () => {
+		const currentTab = tabs[activeTab];
+		if (currentTab && currentTab.type === "database") {
+			const tableName = prompt("Enter table name to drop:");
+			if (tableName?.trim()) {
+				setDropTableName(tableName.trim());
+				setShowDropTableDialog(true);
+			}
+		} else {
+			alert("Please connect to a database first");
+		}
+	};
+
+	const handleTableOperationSuccess = () => {
+		// Trigger refresh of the current database tab
+		const currentTab = tabs[activeTab];
+		if (currentTab && currentTab.type === "database") {
+			setTabs((prevTabs) =>
+				prevTabs.map((tab, index) =>
+					index === activeTab ? { ...tab, refresh: Date.now() } : tab,
+				),
+			);
+		}
+	};
+
 	const renderTabContent = () => {
 		const currentTab = tabs[activeTab];
 
@@ -135,6 +174,8 @@ function App() {
 				onReconnect={handleReconnect}
 				onImport={handleImport}
 				onExport={handleExport}
+				onCreateTable={handleCreateTable}
+				onDropTable={handleDropTable}
 			/>
 			<TabSystem
 				tabs={tabs}
@@ -157,6 +198,23 @@ function App() {
 					isOpen={showImportDialog}
 					onClose={() => setShowImportDialog(false)}
 					connection={tabs[activeTab]?.connection}
+				/>
+			)}
+			{showCreateTableDialog && (
+				<CreateTableDialog
+					isOpen={showCreateTableDialog}
+					onClose={() => setShowCreateTableDialog(false)}
+					connection={tabs[activeTab]?.connection}
+					onSuccess={handleTableOperationSuccess}
+				/>
+			)}
+			{showDropTableDialog && (
+				<DropTableDialog
+					isOpen={showDropTableDialog}
+					onClose={() => setShowDropTableDialog(false)}
+					connection={tabs[activeTab]?.connection}
+					tableName={dropTableName}
+					onSuccess={handleTableOperationSuccess}
 				/>
 			)}
 		</div>
