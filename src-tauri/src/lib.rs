@@ -416,25 +416,40 @@ async fn delete_row(request: DeleteRowRequest) -> CrudResult {
 async fn get_table_structure(connection_string: String, table_name: String) -> Result<TableStructure, String> {
     match PgPool::connect(&connection_string).await {
         Ok(pool) => {
-            // Get columns
+            // First check if table exists
+            let table_exists_query = format!(
+                "SELECT EXISTS (
+                    SELECT 1 FROM information_schema.tables 
+                    WHERE table_name = '{}' AND table_schema = 'public'
+                )",
+                table_name
+            );
+            
+            let table_exists: bool = match sqlx::query_scalar(&table_exists_query).fetch_one(&pool).await {
+                Ok(exists) => exists,
+                Err(e) => {
+                    println!("Error checking if table exists: {}", e);
+                    return Err(format!("Failed to check if table exists: {}", e));
+                }
+            };
+            
+            if !table_exists {
+                return Err(format!("Table '{}' does not exist in schema 'public'", table_name));
+            }
+
+            // Get columns (simplified version without primary key detection for now)
             let columns_query = format!(
                 "SELECT 
                     column_name, data_type, character_maximum_length, column_default,
-                    CASE WHEN pk.column_name IS NOT NULL THEN true ELSE false END as is_primary_key,
+                    false as is_primary_key,
                     is_nullable, ordinal_position
-                FROM information_schema.columns c
-                LEFT JOIN (
-                    SELECT ku.column_name
-                    FROM information_schema.table_constraints tc
-                    JOIN information_schema.key_column_usage ku ON tc.constraint_name = ku.constraint_name
-                    WHERE tc.table_name = '{}' AND tc.constraint_type = 'PRIMARY KEY'
-                ) pk ON c.column_name = pk.column_name
-                WHERE c.table_name = '{}'
+                FROM information_schema.columns
+                WHERE table_name = '{}' AND table_schema = 'public'
                 ORDER BY ordinal_position",
-                table_name, table_name
+                table_name
             );
 
-            let columns = match sqlx::query(&columns_query).fetch_all(&pool).await {
+            let columns: Vec<ColumnInfo> = match sqlx::query(&columns_query).fetch_all(&pool).await {
                 Ok(rows) => {
                     rows.iter().map(|row| ColumnInfo {
                         column_name: row.get("column_name"),
@@ -446,24 +461,26 @@ async fn get_table_structure(connection_string: String, table_name: String) -> R
                         ordinal_position: row.get("ordinal_position"),
                     }).collect()
                 }
-                Err(e) => return Err(e.to_string()),
+                Err(e) => return Err(format!("Failed to fetch columns: {}", e)),
             };
 
             // Get indexes
             let indexes_query = format!(
                 "SELECT 
-                    i.relname as index_name,
+                    idx.relname as index_name,
                     i.indisprimary as is_primary,
                     i.indisunique as is_unique,
                     i.indisvalid as is_valid,
                     pg_get_indexdef(i.indexrelid) as index_def
                 FROM pg_index i
                 JOIN pg_class c ON c.oid = i.indrelid
-                WHERE c.relname = '{}'",
+                JOIN pg_class idx ON idx.oid = i.indexrelid
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE c.relname = '{}' AND n.nspname = 'public'",
                 table_name
             );
 
-            let indexes = match sqlx::query(&indexes_query).fetch_all(&pool).await {
+            let indexes: Vec<IndexInfo> = match sqlx::query(&indexes_query).fetch_all(&pool).await {
                 Ok(rows) => {
                     rows.iter().map(|row| IndexInfo {
                         index_name: row.get("index_name"),
@@ -474,7 +491,7 @@ async fn get_table_structure(connection_string: String, table_name: String) -> R
                         index_type: "btree".to_string(), // TODO: Extract from index_def
                     }).collect()
                 }
-                Err(e) => return Err(e.to_string()),
+                Err(e) => return Err(format!("Failed to fetch indexes: {}", e)),
             };
 
             // Get constraints
@@ -485,11 +502,11 @@ async fn get_table_structure(connection_string: String, table_name: String) -> R
                     pg_get_constraintdef(cc.oid) as source
                 FROM information_schema.table_constraints tc
                 JOIN pg_constraint cc ON tc.constraint_name = cc.conname
-                WHERE tc.table_name = '{}'",
+                WHERE tc.table_name = '{}' AND tc.table_schema = 'public'",
                 table_name
             );
 
-            let constraints = match sqlx::query(&constraints_query).fetch_all(&pool).await {
+            let constraints: Vec<ConstraintInfo> = match sqlx::query(&constraints_query).fetch_all(&pool).await {
                 Ok(rows) => {
                     rows.iter().map(|row| ConstraintInfo {
                         constraint_name: row.get("constraint_name"),
@@ -497,7 +514,7 @@ async fn get_table_structure(connection_string: String, table_name: String) -> R
                         source: row.get("source"),
                     }).collect()
                 }
-                Err(e) => return Err(e.to_string()),
+                Err(e) => return Err(format!("Failed to fetch constraints: {}", e)),
             };
 
             Ok(TableStructure {
@@ -547,14 +564,14 @@ async fn get_users(connection_string: String) -> Result<Vec<UserInfo>, String> {
     match PgPool::connect(&connection_string).await {
         Ok(pool) => {
             let query = "SELECT 
-                usename as username,
-                usesuper as is_superuser,
-                usecreatedb as can_create_db,
-                usecreaterole as can_create_role,
-                uselogin as can_login,
-                valuntil::text as valid_until
-            FROM pg_user
-            ORDER BY usename";
+                rolname as username,
+                rolsuper as is_superuser,
+                rolcreatedb as can_create_db,
+                rolcreaterole as can_create_role,
+                rolcanlogin as can_login,
+                rolvaliduntil::text as valid_until
+            FROM pg_roles
+            ORDER BY rolname";
 
             match sqlx::query(&query).fetch_all(&pool).await {
                 Ok(rows) => {
@@ -568,7 +585,7 @@ async fn get_users(connection_string: String) -> Result<Vec<UserInfo>, String> {
                     }).collect();
                     Ok(users)
                 }
-                Err(e) => Err(e.to_string()),
+                Err(e) => Err(format!("Failed to fetch users: {}", e)),
             }
         }
         Err(e) => Err(e.to_string()),
