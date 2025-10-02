@@ -2,6 +2,8 @@
 
 A modern PostgreSQL database client built with Tauri and Preact.
 
+![Main Screenshot](main.png)
+
 ## Features
 
 - **Universal SQL execution** - Run any SQL query
