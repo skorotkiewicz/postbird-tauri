@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "preact/hooks";
 
-const Sidebar = ({ connection, onTableClick }) => {
+const Sidebar = ({ connection, onTableClick, onConnect }) => {
 	const [databases, setDatabases] = useState([]);
 	const [tables, setTables] = useState([]);
 	const [loading, setLoading] = useState(false);
@@ -70,6 +70,25 @@ const Sidebar = ({ connection, onTableClick }) => {
 		}
 	};
 
+	const handleDatabaseClick = (databaseName) => {
+		if (databaseName === activeDatabase) return; // Don't reconnect to same database
+
+		// Update active database for current tab
+		setActiveDatabase(databaseName);
+
+		// Create new connection with same credentials but different database
+		const newConnectionData = {
+			...connection,
+			database: databaseName,
+			tabName: `${connection.host}:${connection.port}/${databaseName}`,
+			connectionString: `postgresql://${connection.username}:${connection.password}@${connection.host}:${connection.port}/${databaseName}`,
+		};
+
+		if (onConnect) {
+			onConnect(newConnectionData);
+		}
+	};
+
 	return (
 		<div class="db-sidebar">
 			<div style={{ padding: "1rem" }}>
@@ -111,6 +130,7 @@ const Sidebar = ({ connection, onTableClick }) => {
 								<button
 									key={db}
 									type="button"
+									onClick={() => handleDatabaseClick(db)}
 									style={{
 										padding: "0.25rem 0.5rem",
 										borderRadius: "0.25rem",
@@ -126,7 +146,6 @@ const Sidebar = ({ connection, onTableClick }) => {
 										textAlign: "left",
 										fontSize: "0.875rem",
 									}}
-									onClick={() => setActiveDatabase(db)}
 								>
 									{db}
 								</button>

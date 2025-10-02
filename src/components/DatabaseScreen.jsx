@@ -9,7 +9,7 @@ import Sidebar from "./Sidebar";
 import StructurePanel from "./StructurePanel";
 import UsersPanel from "./UsersPanel";
 
-const DatabaseScreen = ({ connection }) => {
+const DatabaseScreen = ({ connection, onConnect }) => {
 	const [query, setQuery] = useState("");
 	const [results, setResults] = useState(null);
 	const [loading, setLoading] = useState(false);
@@ -276,7 +276,11 @@ const DatabaseScreen = ({ connection }) => {
 		<div class="db-screen">
 			<div style={{ display: "flex", height: "100%" }}>
 				{/* Sidebar */}
-				<Sidebar connection={connection} onTableClick={handleTableClick} />
+				<Sidebar
+					connection={connection}
+					onTableClick={handleTableClick}
+					onConnect={onConnect}
+				/>
 
 				{/* Main content */}
 				<div class="db-main">

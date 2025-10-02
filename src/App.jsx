@@ -293,7 +293,12 @@ function App() {
 					</div>
 				);
 			case "database":
-				return <DatabaseScreen connection={currentTab.connection} />;
+				return (
+					<DatabaseScreen
+						connection={currentTab.connection}
+						onConnect={handleConnect}
+					/>
+				);
 			default:
 				return <div>Unknown tab type</div>;
 		}
