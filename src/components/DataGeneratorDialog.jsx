@@ -6,7 +6,7 @@ const DataGeneratorDialog = ({ isOpen, onClose, connection }) => {
 	const [rowCount, setRowCount] = useState(10);
 	const [columnData, setColumnData] = useState([]);
 	const [availableTables, setAvailableTables] = useState([]);
-	const [availableColumns, setAvailableColumns] = useState([]);
+	const [_availableColumns, setAvailableColumns] = useState([]);
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState("");
 	const [generatedSQL, setGeneratedSQL] = useState("");
@@ -587,37 +587,6 @@ const DataGeneratorDialog = ({ isOpen, onClose, connection }) => {
 			</div>
 		</div>
 	);
-};
-
-// Helper functions for data generation
-const generateRandomString = (length) => {
-	const chars =
-		"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-	let result = "";
-	for (let i = 0; i < length; i++) {
-		result += chars.charAt(Math.floor(Math.random() * chars.length));
-	}
-	return result;
-};
-
-const generateRandomNumber = (min, max) => {
-	return Math.floor(Math.random() * (max - min + 1)) + min;
-};
-
-const generateRandomDate = () => {
-	const start = new Date(2020, 0, 1);
-	const end = new Date();
-	const randomTime =
-		start.getTime() + Math.random() * (end.getTime() - start.getTime());
-	return new Date(randomTime).toISOString().split("T")[0];
-};
-
-const generateUUID = () => {
-	return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
-		const r = (Math.random() * 16) | 0;
-		const v = c == "x" ? r : (r & 0x3) | 0x8;
-		return v.toString(16);
-	});
 };
 
 export default DataGeneratorDialog;
