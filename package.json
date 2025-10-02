@@ -12,12 +12,12 @@
 	"dependencies": {
 		"@tauri-apps/api": "^2",
 		"@tauri-apps/plugin-opener": "^2",
-		"preact": "^10.25.1"
+		"preact": "^10.27.2"
 	},
 	"devDependencies": {
-		"@preact/preset-vite": "^2.9.3",
-		"vite": "^6.0.3",
+		"@preact/preset-vite": "^2.10.2",
 		"@tauri-apps/cli": "^2",
-		"sass": "^1.49.9"
+		"sass": "^1.93.2",
+		"vite": "^7.1.7"
 	}
 }
