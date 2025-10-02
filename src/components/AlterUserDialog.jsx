@@ -28,7 +28,7 @@ const AlterUserDialog = ({
 			let sql = `ALTER ROLE "${userInfo.username}"`;
 			const clauses = [];
 
-			if (user.new_password && user.new_password.trim()) {
+			if (user.new_password?.trim()) {
 				clauses.push(`PASSWORD '${user.new_password.trim()}'`);
 			}
 
@@ -49,7 +49,7 @@ const AlterUserDialog = ({
 			}
 
 			if (user.valid_until !== undefined) {
-				if (user.valid_until && user.valid_until.trim()) {
+				if (user.valid_until?.trim()) {
 					clauses.push(`VALID UNTIL '${user.valid_until.trim()}'`);
 				} else {
 					clauses.push("VALID UNTIL 'infinity'");

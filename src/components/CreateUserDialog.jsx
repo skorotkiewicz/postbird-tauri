@@ -32,7 +32,7 @@ const CreateUserDialog = ({ isOpen, onClose, connection, onSuccess }) => {
 			// Build CREATE ROLE SQL
 			let sql = `CREATE ROLE "${user.username.trim()}"`;
 
-			if (user.password && user.password.trim()) {
+			if (user.password?.trim()) {
 				sql += ` WITH LOGIN PASSWORD '${user.password}'`;
 			} else if (user.can_login) {
 				sql += ` WITH LOGIN`;
@@ -52,7 +52,7 @@ const CreateUserDialog = ({ isOpen, onClose, connection, onSuccess }) => {
 				sql += ` CREATEROLE`;
 			}
 
-			if (user.valid_until && user.valid_until.trim()) {
+			if (user.valid_until?.trim()) {
 				sql += ` VALID UNTIL '${user.valid_until.trim()}'`;
 			}
 

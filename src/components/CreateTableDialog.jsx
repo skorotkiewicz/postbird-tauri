@@ -90,7 +90,7 @@ const CreateTableDialog = ({ isOpen, onClose, connection, onSuccess }) => {
 					colDef += " NOT NULL";
 				}
 
-				if (col.default_value && col.default_value.trim()) {
+				if (col.default_value?.trim()) {
 					colDef += ` DEFAULT ${col.default_value.trim()}`;
 				}
 

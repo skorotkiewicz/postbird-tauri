@@ -52,11 +52,15 @@ const InfoPanel = ({ connection, tableName }) => {
 					},
 				});
 
-				if (countResult.success && countResult.data && countResult.data.length > 0) {
+				if (
+					countResult.success &&
+					countResult.data &&
+					countResult.data.length > 0
+				) {
 					const info = {
 						table_name: tableName,
 						table_type: "TABLE",
-						row_count: parseInt(countResult.data[0].row_count) || 0,
+						row_count: parseInt(countResult.data[0].row_count, 10) || 0,
 						size_bytes: null,
 						description: null,
 						table_size: "Unknown",

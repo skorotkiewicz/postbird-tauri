@@ -56,7 +56,7 @@ const AddColumnDialog = ({
 				sql += " NOT NULL";
 			}
 
-			if (column.default_value && column.default_value.trim()) {
+			if (column.default_value?.trim()) {
 				sql += ` DEFAULT ${column.default_value.trim()}`;
 			}
 

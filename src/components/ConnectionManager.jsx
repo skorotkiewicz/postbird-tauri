@@ -50,44 +50,76 @@ const ConnectionManager = ({ onConnect }) => {
 						<div
 							key={conn.id}
 							style={{
-								display: "flex",
-								alignItems: "center",
-								justifyContent: "space-between",
 								padding: "0.75rem",
 								backgroundColor: "var(--surface)",
 								borderRadius: "0.375rem",
 								border: "1px solid var(--border)",
 							}}
 						>
-							<div>
-								<div
-									style={{ fontWeight: "500", color: "var(--text-primary)" }}
-								>
-									{conn.name}
-								</div>
-								<div
-									style={{
-										fontSize: "0.875rem",
-										color: "var(--text-secondary)",
-									}}
-								>
-									{conn.host}:{conn.port}/{conn.database}
-								</div>
+							<div
+								style={{
+									fontWeight: "500",
+									color: "var(--text-primary)",
+									marginBottom: "0.25rem",
+								}}
+							>
+								{conn.tabName || conn.name || `${conn.host}:${conn.port}`}
+							</div>
+							<div
+								style={{
+									fontSize: "0.875rem",
+									color: "var(--text-secondary)",
+									marginBottom: "0.75rem",
+								}}
+							>
+								{conn.host}:{conn.port}/{conn.database}
 							</div>
 							<div style={{ display: "flex", gap: "0.5rem" }}>
 								<button
 									type="button"
-									class="btn btn-primary"
-									style={{ fontSize: "0.75rem", padding: "0.5rem" }}
 									onClick={() => loadConnection(conn)}
+									style={{
+										padding: "0.375rem 0.75rem",
+										border: "none",
+										borderRadius: "0.25rem",
+										backgroundColor: "var(--primary-color)",
+										color: "white",
+										fontSize: "0.75rem",
+										fontWeight: "500",
+										cursor: "pointer",
+										transition: "all 0.2s ease",
+									}}
+									onMouseEnter={(e) => {
+										e.target.style.backgroundColor = "var(--primary-hover)";
+									}}
+									onMouseLeave={(e) => {
+										e.target.style.backgroundColor = "var(--primary-color)";
+									}}
 								>
 									Connect
 								</button>
 								<button
 									type="button"
-									class="btn btn-danger"
-									style={{ fontSize: "0.75rem", padding: "0.5rem" }}
 									onClick={() => deleteConnection(conn.id)}
+									style={{
+										padding: "0.375rem 0.75rem",
+										border: "1px solid #dc2626",
+										borderRadius: "0.25rem",
+										backgroundColor: "transparent",
+										color: "#dc2626",
+										fontSize: "0.75rem",
+										fontWeight: "500",
+										cursor: "pointer",
+										transition: "all 0.2s ease",
+									}}
+									onMouseEnter={(e) => {
+										e.target.style.backgroundColor = "#dc2626";
+										e.target.style.color = "white";
+									}}
+									onMouseLeave={(e) => {
+										e.target.style.backgroundColor = "transparent";
+										e.target.style.color = "#dc2626";
+									}}
 								>
 									Delete
 								</button>
