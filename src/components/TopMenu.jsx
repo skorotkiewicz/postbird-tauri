@@ -282,7 +282,6 @@ const TopMenu = ({
 						}
 					}}
 					tabIndex={0}
-					role="button"
 					aria-label="Close menu"
 				/>
 			)}
